@@ -14,17 +14,17 @@ y el panel muestra lineas mezcladas.
 ## Solucion
 
 - La subida ya no escribe en flash mientras llega el archivo.
-- Se usa un buffer PSRAM que crece por bloques de 256 KB hasta 4 MB.
+- Se usa un buffer PSRAM que crece por bloques de 256 KB hasta 6 MB.
 - Al terminar:
   1. Se muestra `Guardando imagen...`.
   2. Se apaga la retroiluminacion (GPIO 38).
-  3. Se escribe el buffer completo en LittleFS.
+  3. Se copia el buffer a RAM interna en bloques de 4 KB y se escribe en LittleFS.
   4. Se enciende la retroiluminacion y se recarga la galeria.
 - `imagesUnload()` libera el GIF actual al empezar la subida para tener PSRAM suficiente.
-- Si la imagen supera 4 MB o no hay memoria, se rechaza con error.
+- Si la imagen supera 6 MB o no hay memoria, se rechaza con un error concreto.
 
-El parpadeo negro de ~0,5 s es intencionado: oculta el unico momento en que la flash
-provoca underrun en el LCD.
+El parpadeo negro dura lo que tarde la escritura (pocos segundos): oculta el unico momento
+en que la flash provoca underrun en el LCD.
 
 ## Verificacion
 

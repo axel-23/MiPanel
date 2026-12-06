@@ -58,9 +58,9 @@ El panel RGB de Arduino_GFX usa **un solo framebuffer en PSRAM** y el LCD lo esc
 
 Las escrituras a flash deshabilitan cache/PSRAM y pueden provocar underrun del DMA del LCD.
 
-1. El archivo se recibe en un buffer PSRAM que crece hasta 4 MB.
+1. El archivo se recibe en un buffer PSRAM de hasta 6 MB.
 2. Al terminar, se muestra "Guardando imagen..." y se apaga la retroiluminacion.
-3. Se escribe el buffer completo en LittleFS.
+3. Se escribe en LittleFS en bloques de 4 KB, copiando cada bloque a RAM interna antes de tocar flash.
 4. Se enciende la retroiluminacion y se recarga la galeria.
 
 El parpadeo negro es deliberado y evita el tearing visible.
@@ -91,7 +91,7 @@ El parpadeo negro es deliberado y evita el tearing visible.
 
 - Canvas LVGL 480x480 RGB565: ~460 KB PSRAM.
 - Buffer de frame GIF: pixeles + canvas, variable.
-- Buffer de subida: hasta 4 MB PSRAM.
+- Buffer de subida: hasta 6 MB PSRAM.
 - Draw buffer LVGL: 480x40 en SRAM interna.
 - El panel RGB reserva su framebuffer en PSRAM.
 

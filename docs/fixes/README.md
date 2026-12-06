@@ -8,6 +8,7 @@ Notas tecnicas de los bugs corregidos durante el desarrollo. Cada una se anadio 
 | Transparencia/disposal de GIF | `fix/gif-compositing` | [gif-compositing.md](gif-compositing.md) |
 | Temblor de GIF por VSYNC | `fix/gif-vsync` | [gif-vsync.md](gif-vsync.md) |
 | Tearing al subir imagenes | `fix/upload-tearing` | [upload-tearing.md](upload-tearing.md) |
+| Limite y archivos grandes | `fix/upload-limit` | [upload-limit.md](upload-limit.md) |
 | Decimales del clima (`f°`) | `fix/weather-format` | [weather-format.md](weather-format.md) |
 
 Las correcciones de codigo ya estan integradas en `feat/app-core`; estas ramas dejan constancia del diagnostico, la solucion y las pruebas realizadas.

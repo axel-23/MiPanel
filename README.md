@@ -109,7 +109,7 @@ La web no tiene autenticacion: usala solo en tu red local.
 - Los GIF se componen frame a frame (transparencia y disposal) y se vuelcan al panel sincronizados con VSYNC.
 - Visor: anterior / play-pausa / siguiente / atras.
 - Las imagenes estaticas avanzan solas cada `slideSec` segundos (por defecto 6).
-- **Subida**: el archivo se recibe en PSRAM (hasta 4 MB) y solo al final se escribe en LittleFS. Durante esa escritura la retroiluminacion se apaga ~0,5 s para evitar tearing. Es un parpadeo breve y deliberado.
+- **Subida**: el archivo se recibe en PSRAM (hasta 6 MB) y solo al final se escribe en LittleFS en bloques de 4 KB desde RAM interna. Durante esa escritura la retroiluminacion se apaga para evitar tearing; el parpadeo dura lo que tarde la escritura.
 
 ## API
 
@@ -149,7 +149,7 @@ La configuracion real se guarda en `/config.json` y se edita desde la web.
 - `Arduino_GFX` esta parcheado en `lib/` con `setFrameDoneCallback()` para la sincronizacion VSYNC.
 - La UI usa texto ASCII en pantalla: las fuentes Montserrat incluidas solo traen ASCII + simbolos.
 - No hay OTA (app factory unica).
-- Limite de subida: 4 MB por archivo.
+- Limite de subida: 6 MB por archivo.
 
 ## Git
 

@@ -4,6 +4,23 @@ Todos los cambios relevantes de MiPanel se documentan aqui.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/)
 y versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.0.1] - 2026-12-06
+
+### Fixed
+
+- Subidas de imagenes de mas de 4 MB fallaban con `Archivo no valido o sin memoria`.
+- La placa se reiniciaba al guardar un archivo grande porque se leia PSRAM mientras la
+  cache estaba deshabilitada por la escritura de flash.
+- Mensajes de error de subida ahora indican formato, tamano, PSRAM o fallo de LittleFS.
+
+### Changed
+
+- Limite de subida ampliado a **6 MB**.
+- El buffer de subida se reserva de una vez con el `Content-Length`.
+- La escritura a LittleFS se hace en bloques de 4 KB desde RAM interna.
+- Nuevos campos de diagnostico en `/api/status`: `last_upload`, `last_upload_size`,
+  `last_upload_error`, `upload_psram`.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added
