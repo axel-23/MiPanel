@@ -10,8 +10,6 @@ static String s_savedPass;
 static String s_apSsid;
 static uint32_t s_lastReconnect = 0;
 static uint32_t s_lastCheck = 0;
-static uint32_t s_connectDeadline = 0;
-static bool     s_staGaveUp = false;
 
 static void loadCreds() {
   Preferences p;
@@ -71,12 +69,14 @@ void wifiBegin() {
   Serial.printf("[WIFI] softAP=%s IP=%s\n", apOk ? "OK" : "ERROR",
                 WiFi.softAPIP().toString().c_str());
 
-  // WiFi.begin() sin argumentos usa la ultima red guardada por el driver ESP32.
-  WiFi.begin();
-  s_connectDeadline = millis() + 30000;
-  s_staGaveUp = false;
-  WiFi.setAutoReconnect(false);
   WiFi.setHostname("mipanel");
+  WiFi.setAutoReconnect(true);
+
+  // Usar explicitamente las credenciales guardadas; WiFi.begin() sin argumentos
+  // depende del estado del driver y tras un OTA no siempre arranca la STA.
+  if (s_savedSsid.length()) WiFi.begin(s_savedSsid.c_str(), s_savedPass.c_str());
+  else WiFi.begin();
+  s_lastReconnect = millis();
 
   configTime(0, 0, "pool.ntp.org", "time.google.com");
 
@@ -101,8 +101,6 @@ bool wifiConnect(const String& ssid, const String& pass, bool save) {
   delay(100);
   WiFi.begin(s.c_str(), pass.c_str());
   s_lastReconnect = millis();
-  s_connectDeadline = millis() + 20000;
-  s_staGaveUp = false;
   return true;
 }
 
@@ -117,18 +115,16 @@ void wifiLoop() {
     IPAddress ip = WiFi.localIP();
     g_wifi.ip = ip.toString();
     g_wifi.rssi = WiFi.RSSI();
-    s_staGaveUp = false;
     if (!was) Serial.printf("[WIFI] conectada IP=%s RSSI=%d\n", g_wifi.ip.c_str(), (int)g_wifi.rssi);
   } else {
     g_wifi.ip = "0.0.0.0";
     g_wifi.rssi = 0;
-    if (s_savedSsid.length() > 0 && !s_staGaveUp && s_connectDeadline &&
-        (int32_t)(now - s_connectDeadline) >= 0) {
-      // Un solo intento: si falla, dejamos el AP estable en vez de escanear en bucle.
-      WiFi.disconnect(true, false);
-      s_staGaveUp = true;
-      s_connectDeadline = 0;
-      Serial.println("[WIFI] no se pudo conectar a la red guardada; AP solamente");
+    // Si el router aun no esta listo (por ejemplo tras un OTA), reintentar sin
+    // reiniciar la placa. El AP de configuracion sigue disponible.
+    if (s_savedSsid.length() > 0 && now - s_lastReconnect >= 20000) {
+      s_lastReconnect = now;
+      Serial.printf("[WIFI] reintentando STA %s\n", s_savedSsid.c_str());
+      WiFi.begin(s_savedSsid.c_str(), s_savedPass.c_str());
     }
   }
   g_wifi.apSsid = s_apSsid;

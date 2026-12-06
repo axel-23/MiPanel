@@ -10,5 +10,6 @@ void uiCloseViewer();
 bool uiViewerActive();
 void uiShowWifi();
 void uiShowTab(int n);
+void uiSetCryptoRange(int r);
 void uiToast(const char* msg);
 String uiDebugInfo();

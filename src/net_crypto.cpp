@@ -218,8 +218,9 @@ static bool cryptoFetchHistory(const String& id, int range) {
   currency = g_cfg.currency;
   configUnlock();
 
+  String extra = (range >= 2) ? "&interval=daily" : "";
   String url = "https://api.coingecko.com/api/v3/coins/" + id +
-               "/market_chart?vs_currency=" + currency + "&days=" + String(days);
+               "/market_chart?vs_currency=" + currency + "&days=" + String(days) + extra;
   Serial.printf("[CRIPTO] historia fetch %s heap=%u psram=%u\n", url.c_str(),
                 (unsigned)ESP.getFreeHeap(),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));

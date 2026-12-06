@@ -22,6 +22,12 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Detalle de cripto al tocar una fila en listas de 2-5 monedas, con boton de volver.
 - Confirmacion real de actualizacion en la web mediante `crypto_seq` y tarjeta de mercado actual.
 
+### Fixed
+
+- 30D no mostraba historico: CoinGecko devolvia ~74 KB (721 puntos); ahora se pide `interval=daily` (~3 KB, 31 puntos).
+- La linea de la grafica usa verde o rojo segun el cambio del periodo, igual que el porcentaje.
+- WiFi STA no arrancaba tras cargar firmware: se usan explicitamente las credenciales guardadas y se reintenta cada 20 s en lugar de rendirse a los 30 s.
+
 ### Changed
 
 - El panel web se separa en `src/webui_html.h` (HTML/CSS/JS embebido) en lugar del string monolitico en `webui.cpp`.

@@ -995,6 +995,14 @@ static void updateCrypto() {
     if (matches && h.count > 1) {
       lv_obj_clear_flag(coinChart, LV_OBJ_FLAG_HIDDEN);
       lv_obj_add_flag(coinChartMsg, LV_OBJ_FLAG_HIDDEN);
+      uint32_t lineColor = h.change >= 0 ? C_GREEN : C_RED;
+      lv_chart_set_series_color(coinChart, coinSeries, lv_color_hex(lineColor));
+      String hc = mpFormatChange(h.change);
+      if (h.change >= 0) hc = String(LV_SYMBOL_UP) + " " + hc;
+      else hc = String(LV_SYMBOL_DOWN) + " " + hc;
+      lv_label_set_text(coinSingleChange, hc.c_str());
+      lv_obj_set_style_text_color(coinSingleChange, lv_color_hex(lineColor), 0);
+      lv_obj_set_style_text_color(coinStatChg, lv_color_hex(lineColor), 0);
       lv_chart_set_point_count(coinChart, h.count);
       lv_chart_set_range(coinChart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
       float span = h.max - h.min;
@@ -1162,6 +1170,14 @@ static void showPage(int n, bool fromRotation) {
 }
 
 void uiShowTab(int n) { showPage(n, false); }
+
+void uiSetCryptoRange(int r) {
+  if (r < 0) r = 0;
+  if (r > 3) r = 3;
+  s_histRange = r;
+  s_histRequestAt = 0;
+  updateCrypto();
+}
 
 void uiToast(const char* msg) {
   if (!toast) {

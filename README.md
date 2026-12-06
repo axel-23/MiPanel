@@ -94,7 +94,7 @@ pio run -t upload
 3. En la web, seccion **WiFi**, escribe SSID y contrasena y pulsa **Conectar y guardar**.
 4. Tambien puedes usar el **teclado tactil**: engranaje (arriba a la derecha) > Configurar WiFi.
 
-La placa mantiene el AP de configuracion y se conecta a la red guardada (AP+STA). Si la red falla, deja el AP estable y no entra en bucle de escaneo.
+La placa mantiene el AP de configuracion y se conecta automaticamente a la red guardada (AP+STA), incluso tras un OTA o si el router tarda en arrancar. Si la conexion falla, reintenta cada 20 s sin reiniciar ni bloquear el AP.
 
 ## Panel web
 
@@ -149,7 +149,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/show?name=...` | abrir imagen en el visor |
 | GET | `/api/close` | cerrar visor |
 | GET | `/api/next` / `/api/prev` | siguiente / anterior imagen |
-| GET | `/api/tab?n=0..3` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes) |
+| GET | `/api/tab?n=0..3` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes); `&r=0..3` fija el rango de la grafica |
 | GET | `/api/screenshot` | guardar captura en `/screenshot.bmp` |
 | GET | `/screenshot.bmp` | descargar la captura |
 | GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |

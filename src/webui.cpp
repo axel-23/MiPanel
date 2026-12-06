@@ -176,6 +176,7 @@ static void handleStatus() {
     doc["history_error_text"] = h.errorText;
     doc["history_count"] = h.count;
     doc["history_range"] = h.range;
+    doc["history_change"] = h.change;
   }
   {
     JsonArray ca = doc.createNestedArray("coins_now");
@@ -454,6 +455,7 @@ static void handleWifiScreen() {
 static void handleTab() {
   int n = server.arg("n").toInt();
   uiShowTab(n);
+  if (server.hasArg("r")) uiSetCryptoRange(server.arg("r").toInt());
   sendJson(200, "{\"ok\":true}");
 }
 
