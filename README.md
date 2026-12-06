@@ -6,7 +6,8 @@ Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima,
 - **Criptomonedas** con precio y variacion 24 h (CoinGecko).
 - **Galeria** JPG, JPEG, PNG y GIF en LittleFS, con visor a pantalla completa.
 - **WiFi** configurable por teclado tactil y por web.
-- **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes y captura de pantalla.
+- **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
+- **OTA dual app0/app1** con subida de firmware `.bin` desde la web. Sin recovery WiFi: si falla, recuperacion por USB-C.
 - **UI LVGL 8.3** con pestanas CLIMA / CRIPTO / IMAGENES.
 
 ## Capturas
@@ -36,7 +37,7 @@ Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima,
 ```
 MiPanel/
   platformio.ini          configuracion PlatformIO
-  partitions.csv          app 5 MB + LittleFS ~11 MB
+  partitions.csv          OTA dual 3 MB + 3 MB + LittleFS ~10 MB
   include/                cabeceras del proyecto + lv_conf.h
   src/                    main.cpp y modulos .cpp
   lib/                    librerias locales (Arduino_GFX parcheado, decoders, etc.)
@@ -98,13 +99,26 @@ La placa mantiene el AP de configuracion y se conecta a la red guardada (AP+STA)
 - **Clima**: buscar ciudad (geocoding) y guardar latitud/longitud.
 - **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP).
 - **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
+- **Firmware OTA**: ver version, particion activa, slot siguiente y subir un `.bin`.
 
-La web no tiene autenticacion: usala solo en tu red local.
+La web no tiene autenticacion: usala solo en tu red local y no expongas el puerto 80 a Internet. La subida OTA tampoco esta autenticada.
+
+## Actualizacion OTA
+
+- Tabla de particiones: `app0` (ota_0) 3 MB, `app1` (ota_1) 3 MB, LittleFS ~10 MB.
+- Sube el `.bin` desde la tarjeta **Firmware OTA** del panel web.
+- La placa escribe en el slot inactivo, verifica y reinicia.
+- No hay recovery WiFi. Si el OTA falla o la placa no arranca, recupera por USB-C:
+  1. Conecta USB-C.
+  2. Manten **BOOT** y pulsa **RST**.
+  3. Flashea con `pio run -t upload` o esptool.
+- Cambiar la tabla de particiones borra LittleFS; haz copia de las imagenes antes del primer flash.
+- Tras el primer flash, las actualizaciones OTA no borran las imagenes.
 
 ## Imagenes
 
 - Formatos: `.jpg`, `.jpeg`, `.png`, `.gif`.
-- Se guardan en `/images` de LittleFS (~11 MB).
+- Se guardan en `/images` de LittleFS (~10 MB).
 - Recomendado 480x480. Las JPEG grandes se reducen; PNG/GIF se centran y recortan.
 - Los GIF se componen frame a frame (transparencia y disposal) y se vuelcan al panel sincronizados con VSYNC.
 - Visor: anterior / play-pausa / siguiente / atras.
@@ -116,6 +130,8 @@ La web no tiene autenticacion: usala solo en tu red local.
 | Metodo | Ruta | Descripcion |
 |---|---|---|
 | GET | `/api/status` | estado, clima y cripto actuales |
+| GET | `/api/firmware` | version, particion activa, slot OTA y tamano |
+| POST | `/firmware` | subir firmware `.bin` (multipart, campo `firmware`) |
 | GET/POST | `/api/config` | leer/guardar configuracion |
 | GET | `/api/geocode?city=...` | buscar coordenadas |
 | GET | `/api/files` | listar imagenes |

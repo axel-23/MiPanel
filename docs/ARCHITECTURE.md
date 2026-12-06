@@ -80,8 +80,11 @@ El parpadeo negro es deliberado y evita el tearing visible.
 |---|---|---|
 | nvs | 0x9000 | 0x5000 |
 | otadata | 0xe000 | 0x2000 |
-| app0 | 0x10000 | 0x500000 (5 MB) |
-| spiffs (LittleFS) | 0x510000 | 0xAF0000 (~11 MB) |
+| app0 (ota_0) | 0x10000 | 0x300000 (3 MB) |
+| app1 (ota_1) | 0x310000 | 0x300000 (3 MB) |
+| spiffs (LittleFS) | 0x610000 | 0x9F0000 (~10 MB) |
+
+La app corre desde `app0` o `app1`; `Update` escribe en el slot inactivo. No hay recovery WiFi: si ambos slots fallan, se recupera por USB-C.
 
 - `/config.json`: configuracion.
 - `/images/*`: galeria.

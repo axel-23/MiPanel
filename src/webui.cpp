@@ -2,6 +2,8 @@
 #include <Arduino.h>
 #include <WebServer.h>
 #include <LittleFS.h>
+#include <Update.h>
+#include <esp_ota_ops.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
 #include <ESP.h>
@@ -30,7 +32,15 @@ static size_t s_upLen = 0;
 static size_t s_upCap = 0;
 static uint8_t s_writeChunk[4096];
 
+static bool s_fwOk = false;
+static String s_fwName;
+static String s_fwError;
+static size_t s_fwSize = 0;
+static size_t s_fwSent = 0;
+static uint32_t s_fwRebootAt = 0;
+
 #define MAX_UPLOAD_BYTES (6u * 1024u * 1024u)
+#define MAX_FW_BYTES     (3u * 1024u * 1024u)
 
 static void upFree() {
   if (s_upBuf) { free(s_upBuf); s_upBuf = nullptr; }
@@ -187,6 +197,25 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:12px 0 30px}
     <div class="msg" id="upMsg"></div>
     <div class="files" id="fileList"></div>
     <div class="muted" style="margin-top:8px">Formatos: JPG, JPEG, PNG y GIF. Maximo 6 MB. Recomendado 480x480 (se centra y recorta si es mayor). Animaciones GIF se reproducen en el visor.</div>
+  </section>
+
+  <section class="card">
+    <h2>Firmware OTA</h2>
+    <div class="status">
+      <b>Version</b><span id="fwVer">--</span>
+      <b>Particion</b><span id="fwPart">--</span>
+      <b>Slot OTA</b><span id="fwSlot">--</span>
+      <b>Tamano max</b><span id="fwMax">--</span>
+    </div>
+    <label>Archivo .bin</label>
+    <input id="fwFile" type="file" accept=".bin">
+    <div class="row" style="margin-top:12px">
+      <button class="primary" onclick="uploadFirmware()">Instalar firmware</button>
+      <button onclick="loadFirmware()">Actualizar estado</button>
+    </div>
+    <div class="bar"><i id="fwBar"></i></div>
+    <div class="msg" id="fwMsg"></div>
+    <div class="muted" style="margin-top:8px">OTA dual app0/app1. No cortes la alimentacion. Si falla, recupera por USB-C con BOOT + RST. No hay recovery WiFi.</div>
   </section>
 
   <section class="card">
@@ -367,12 +396,53 @@ async function uploadFiles(){
   loadFiles(); loadStatus();
 }
 
+async function loadFirmware(){
+  try{
+    const f = await api('/api/firmware');
+    $('fwVer').textContent = f.version || '--';
+    $('fwPart').textContent = f.running || '--';
+    $('fwSlot').textContent = f.next || '--';
+    $('fwMax').textContent = f.ota_size ? (f.ota_size/1048576).toFixed(1)+' MB' : '--';
+  }catch(e){ console.log(e); }
+}
+
+function uploadFirmware(){
+  const input = $('fwFile');
+  const file = input.files && input.files[0];
+  if(!file){ setMsg('fwMsg','Selecciona un firmware .bin.',false); return; }
+  if(!/\.bin$/i.test(file.name)){ setMsg('fwMsg','El archivo debe ser .bin.',false); return; }
+  if(file.size > 3*1024*1024){ setMsg('fwMsg','El firmware supera 3 MB.',false); return; }
+  if(!confirm('Instalar '+file.name+'?\n\nLa placa se reiniciara. No cortes la alimentacion.')) return;
+  const bar = $('fwBar');
+  bar.style.width = '0';
+  setMsg('fwMsg','Subiendo firmware...',true);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST','/firmware');
+  xhr.upload.onprogress = (e) => {
+    if(!e.lengthComputable) return;
+    const p = Math.round(e.loaded*100/e.total);
+    bar.style.width = p+'%';
+    setMsg('fwMsg','Subiendo '+p+'%',true);
+  };
+  xhr.onload = () => {
+    try{
+      const j = JSON.parse(xhr.responseText || '{}');
+      if(j.ok){ bar.style.width='100%'; setMsg('fwMsg','Instalado. Reiniciando...',true); }
+      else setMsg('fwMsg', j.error || ('Error HTTP '+xhr.status), false);
+    }catch(e){ setMsg('fwMsg','Respuesta invalida',false); }
+  };
+  xhr.onerror = () => setMsg('fwMsg','Error de red durante la subida.',false);
+  const fd = new FormData();
+  fd.append('firmware', file, file.name);
+  xhr.send(fd);
+}
+
 async function reboot(){
   if(!confirm('Reiniciar el panel?')) return;
   await fetch('/api/reboot',{method:'POST'});
 }
 
-loadConfig(); loadStatus(); loadFiles();
+loadConfig(); loadStatus(); loadFiles(); loadFirmware();
 setInterval(loadStatus, 5000);
 </script>
 </body>
@@ -650,6 +720,85 @@ static void handleUpload() {
   }
 }
 
+static void handleFirmwareStatus() {
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+  DynamicJsonDocument doc(512);
+  doc["version"] = MP_VERSION;
+  doc["running"] = running ? running->label : "--";
+  doc["next"] = next ? next->label : "--";
+  doc["ota_size"] = next ? next->size : 0;
+  doc["max"] = MAX_FW_BYTES;
+  doc["ok"] = !Update.hasError();
+  doc["error"] = s_fwError;
+  doc["last_size"] = s_fwSize;
+  doc["sent"] = s_fwSent;
+  String out;
+  serializeJson(doc, out);
+  sendJson(200, out);
+}
+
+static void handleFirmwareDone() {
+  if (s_fwOk) {
+    s_fwRebootAt = millis() + 1200;
+    sendJson(200, "{\"ok\":true}");
+    return;
+  }
+  DynamicJsonDocument doc(256);
+  doc["ok"] = false;
+  doc["error"] = s_fwError.length() ? s_fwError : "Error instalando firmware";
+  String out;
+  serializeJson(doc, out);
+  sendJson(400, out);
+}
+
+static void handleFirmwareUpload() {
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    s_fwOk = false;
+    s_fwError = "";
+    s_fwName = mpSanitizeName(up.filename);
+    s_fwSize = up.totalSize;
+    s_fwSent = 0;
+    s_fwRebootAt = 0;
+    if (!up.filename.endsWith(".bin")) {
+      s_fwError = "Selecciona un archivo .bin";
+      return;
+    }
+    if (up.totalSize > MAX_FW_BYTES) {
+      s_fwError = "Firmware demasiado grande (max 3 MB)";
+      return;
+    }
+    size_t expected = up.totalSize ? up.totalSize : UPDATE_SIZE_UNKNOWN;
+    if (!Update.begin(expected)) {
+      s_fwError = String("No se pudo iniciar OTA: ") + Update.errorString();
+      return;
+    }
+    Serial.printf("[OTA] inicio %s size=%u heap=%u\n", s_fwName.c_str(),
+                  (unsigned)up.totalSize, (unsigned)ESP.getFreeHeap());
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (s_fwError.length()) return;
+    size_t wr = Update.write(up.buf, up.currentSize);
+    if (wr != up.currentSize) {
+      s_fwError = String("Error escribiendo OTA: ") + Update.errorString();
+      Update.abort();
+      return;
+    }
+    s_fwSent += wr;
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (s_fwError.length()) { Update.abort(); return; }
+    if (!Update.end(true)) {
+      s_fwError = String("Error finalizando OTA: ") + Update.errorString();
+      return;
+    }
+    s_fwOk = true;
+    Serial.printf("[OTA] OK %s %u bytes\n", s_fwName.c_str(), (unsigned)s_fwSent);
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    s_fwError = "Subida cancelada";
+  }
+}
+
 static void handleDebug() {
   sendJson(200, uiDebugInfo());
 }
@@ -759,6 +908,8 @@ void webuiBegin() {
   server.on("/api/config", HTTP_POST, handleConfigPost);
   server.on("/api/geocode", HTTP_GET, handleGeocode);
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/firmware", HTTP_GET, handleFirmwareStatus);
+  server.on("/firmware", HTTP_POST, handleFirmwareDone, handleFirmwareUpload);
   server.on("/api/files", HTTP_GET, handleFiles);
   server.on("/upload", HTTP_POST, handleUploadDone, handleUpload);
   server.on("/delete", HTTP_POST, handleDelete);
@@ -782,4 +933,9 @@ void webuiBegin() {
 
 void webuiLoop() {
   server.handleClient();
+  if (s_fwRebootAt && (int32_t)(millis() - s_fwRebootAt) >= 0) {
+    s_fwRebootAt = 0;
+    Serial.println("[OTA] reiniciando...");
+    ESP.restart();
+  }
 }

@@ -4,6 +4,26 @@ Todos los cambios relevantes de MiPanel se documentan aqui.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/)
 y versionado [SemVer](https://semver.org/lang/es/).
 
+## [1.1.0] - 2026-12-06
+
+### Added
+
+- Actualizacion OTA desde el panel web: `/api/firmware` y `/firmware`.
+- Subida de firmware `.bin` por multipart, escritura directa con `Update` y reinicio.
+- Tabla de particiones OTA dual: `app0` (ota_0) 3 MB y `app1` (ota_1) 3 MB.
+- Tarjeta **Firmware OTA** en la web con version, particion activa, slot siguiente y progreso.
+
+### Changed
+
+- LittleFS queda en ~10 MB (antes ~11 MB) para dejar sitio a los dos slots OTA.
+- Version de firmware `1.1.0`.
+- Recuperacion sin recovery WiFi: si el OTA falla, usar USB-C con BOOT + RST.
+
+### Notes
+
+- El primer flash con la nueva tabla de particiones borra LittleFS.
+- La web y la subida OTA no tienen autenticacion; usar solo en red local.
+
 ## [1.0.1] - 2026-12-06
 
 ### Fixed
