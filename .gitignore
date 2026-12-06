@@ -1,0 +1,27 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Build artifacts
+*.bin
+*.elf
+*.map
+*.hex
+build/
+build_verbose.log
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Runtime / local data
+data/
+screenshot.bmp
