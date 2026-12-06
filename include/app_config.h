@@ -11,6 +11,7 @@ struct AppConfig {
   uint16_t weatherMin = DEF_WEATHER_MIN;
   uint16_t cryptoSec  = DEF_CRYPTO_SEC;
   uint16_t slideSec   = DEF_SLIDE_SEC;
+  uint16_t screenSec  = DEF_SCREEN_SEC;
   int32_t  utcOffset  = DEF_UTC_OFFSET;
   String  tzName      = DEF_TZ;
 };

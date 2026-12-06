@@ -39,8 +39,20 @@ static void sanitizeConfig() {
   if (g_cfg.weatherMin > 60) g_cfg.weatherMin = 60;
   if (g_cfg.cryptoSec < 30)  g_cfg.cryptoSec = 30;
   if (g_cfg.cryptoSec > 600) g_cfg.cryptoSec = 600;
-  if (g_cfg.slideSec < 2)    g_cfg.slideSec = 2;
-  if (g_cfg.slideSec > 60)   g_cfg.slideSec = 60;
+  {
+    const uint16_t slideOpts[] = {0, 5, 10, 30, 60, 300};
+    const uint16_t screenOpts[] = {0, 15, 30, 60, 300};
+    if (g_cfg.slideSec != 0) {
+      uint16_t v = g_cfg.slideSec;
+      for (int i = 1; i < 6; i++) { if (v <= slideOpts[i]) { v = slideOpts[i]; break; } if (i == 5) v = 300; }
+      g_cfg.slideSec = v;
+    }
+    if (g_cfg.screenSec != 0) {
+      uint16_t v = g_cfg.screenSec;
+      for (int i = 1; i < 5; i++) { if (v <= screenOpts[i]) { v = screenOpts[i]; break; } if (i == 4) v = 300; }
+      g_cfg.screenSec = v;
+    }
+  }
   if (g_cfg.utcOffset < -12 * 3600 || g_cfg.utcOffset > 14 * 3600) g_cfg.utcOffset = DEF_UTC_OFFSET;
 }
 
@@ -66,6 +78,7 @@ bool configLoad() {
   if (doc.containsKey("weatherMin"))  g_cfg.weatherMin = doc["weatherMin"].as<uint16_t>();
   if (doc.containsKey("cryptoSec"))   g_cfg.cryptoSec = doc["cryptoSec"].as<uint16_t>();
   if (doc.containsKey("slideSec"))    g_cfg.slideSec = doc["slideSec"].as<uint16_t>();
+  if (doc.containsKey("screenSec"))   g_cfg.screenSec = doc["screenSec"].as<uint16_t>();
   if (doc.containsKey("utcOffset"))   g_cfg.utcOffset = doc["utcOffset"].as<int32_t>();
   if (doc.containsKey("tzName"))      g_cfg.tzName = doc["tzName"].as<String>();
   sanitizeConfig();
@@ -89,6 +102,7 @@ String configJson() {
   doc["weatherMin"] = g_cfg.weatherMin;
   doc["cryptoSec"] = g_cfg.cryptoSec;
   doc["slideSec"] = g_cfg.slideSec;
+  doc["screenSec"] = g_cfg.screenSec;
   doc["utcOffset"] = g_cfg.utcOffset;
   doc["tzName"] = g_cfg.tzName;
   String out;
@@ -111,6 +125,7 @@ bool configSave() {
   doc["weatherMin"] = g_cfg.weatherMin;
   doc["cryptoSec"] = g_cfg.cryptoSec;
   doc["slideSec"] = g_cfg.slideSec;
+  doc["screenSec"] = g_cfg.screenSec;
   doc["utcOffset"] = g_cfg.utcOffset;
   doc["tzName"] = g_cfg.tzName;
   configUnlock();
@@ -137,6 +152,7 @@ bool configApplyJson(const String& json) {
   if (doc.containsKey("weatherMin")) g_cfg.weatherMin = doc["weatherMin"].as<uint16_t>();
   if (doc.containsKey("cryptoSec"))  g_cfg.cryptoSec = doc["cryptoSec"].as<uint16_t>();
   if (doc.containsKey("slideSec"))   g_cfg.slideSec = doc["slideSec"].as<uint16_t>();
+  if (doc.containsKey("screenSec"))  g_cfg.screenSec = doc["screenSec"].as<uint16_t>();
   if (doc.containsKey("utcOffset"))  g_cfg.utcOffset = doc["utcOffset"].as<int32_t>();
   if (doc.containsKey("tzName"))     g_cfg.tzName = doc["tzName"].as<String>();
   sanitizeConfig();

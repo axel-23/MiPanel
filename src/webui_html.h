@@ -292,6 +292,20 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
         <div class="hint">La web no tiene autenticacion. Usala solo en tu red local.</div>
       </section>
     </div>
+    <section class="card">
+      <div class="card-head"><div><span class="tag">Automatizacion</span><h2>Rotacion</h2></div></div>
+      <div class="row">
+        <div class="field"><label>Pantallas</label><select id="screenRot">
+          <option value="0">Desactivado</option><option value="15">15 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option>
+        </select></div>
+        <div class="field"><label>Imagenes</label><select id="imgRot">
+          <option value="0">Desactivado</option><option value="5">5 s</option><option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option>
+        </select></div>
+        <button class="btn primary" onclick="saveRotation()">Guardar rotacion</button>
+      </div>
+      <div class="msg" id="rotMsg"></div>
+      <div class="hint">Pantallas: Clima &gt; Cripto &gt; Imagenes. En Imagenes se muestra una foto a pantalla completa.</div>
+    </section>
   </section>
 </main>
 </div>
@@ -361,16 +375,19 @@ async function loadConfig(){
     const c=await api('/api/config');
     $('cCity').value=c.city||''; $('cLat').value=c.lat; $('cLon').value=c.lon; $('cMin').value=c.weatherMin;
     $('xCoins').value=c.coins||''; $('xCur').value=c.currency||'eur'; $('xSec').value=c.cryptoSec;
+    $('screenRot').value=String(c.screenSec!=null?c.screenSec:30);
+    $('imgRot').value=String(c.slideSec!=null?c.slideSec:10);
     if(c.wifiSsid) $('wSsid').value=c.wifiSsid;
   }catch(e){ console.log(e); }
 }
 async function postConfig(){
-  const body={city:$('cCity').value.trim(),lat:parseFloat($('cLat').value),lon:parseFloat($('cLon').value),coins:$('xCoins').value.trim(),currency:$('xCur').value,weatherMin:parseInt($('cMin').value||'10'),cryptoSec:parseInt($('xSec').value||'120'),slideSec:6};
+  const body={city:$('cCity').value.trim(),lat:parseFloat($('cLat').value),lon:parseFloat($('cLon').value),coins:$('xCoins').value.trim(),currency:$('xCur').value,weatherMin:parseInt($('cMin').value||'10'),cryptoSec:parseInt($('xSec').value||'120'),slideSec:parseInt($('imgRot').value||'10'),screenSec:parseInt($('screenRot').value||'30')};
   const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error');
 }
 async function saveWeather(){ try{ await postConfig(); setMsg('cMsg','Clima guardado. Actualizando...',true); loadStatus(); }catch(e){ setMsg('cMsg',String(e),false); } }
 async function saveCrypto(){ try{ await postConfig(); setMsg('xMsg','Cripto guardado. Actualizando...',true); loadStatus(); }catch(e){ setMsg('xMsg',String(e),false); } }
+async function saveRotation(){ try{ await postConfig(); setMsg('rotMsg','Rotacion guardada.',true); }catch(e){ setMsg('rotMsg',String(e),false); } }
 async function geocode(){
   const city=$('cCity').value.trim(); if(!city) return; setMsg('cMsg','Buscando...',true);
   try{ const j=await api('/api/geocode?city='+encodeURIComponent(city)); if(!j.ok) throw new Error('Ciudad no encontrada');

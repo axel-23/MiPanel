@@ -468,6 +468,10 @@ String imagesLastName()  { return s_lastName; }
 void imagesLoop() {
   if (!s_active || !s_loaded) return;
   uint32_t now = millis();
+  uint32_t slideMs;
+  configLock();
+  slideMs = (uint32_t)g_cfg.slideSec * 1000UL;
+  configUnlock();
 
   if (s_gif) {
     if ((int32_t)(now - s_frameAt) >= 0) {
@@ -485,14 +489,13 @@ void imagesLoop() {
       if (delayMs > 500) delayMs = 500;
       s_frameAt = now + delayMs;
     }
+    if (s_playing && s_count > 1 && slideMs > 0 && now - s_slideAt >= slideMs) {
+      imagesNext();
+    }
     return;
   }
 
-  if (!s_playing || s_count <= 1) return;
-  uint32_t slideMs;
-  configLock();
-  slideMs = (uint32_t)g_cfg.slideSec * 1000UL;
-  configUnlock();
+  if (!s_playing || s_count <= 1 || slideMs == 0) return;
   if (now - s_slideAt >= slideMs) {
     imagesNext();
   }

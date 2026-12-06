@@ -4,6 +4,7 @@ Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima,
 
 - **Clima** actual + prevision de 3 dias (Open-Meteo, sin API key).
 - **Criptomonedas** con precio y variacion 24 h (CoinGecko).
+- **Cripto con grafica** para una sola moneda: 24H / 7D / 30D / 1A, max/min y cambio del periodo. Con varias monedas se mantiene la lista compacta.
 - **Galeria** JPG, JPEG, PNG y GIF en LittleFS, con visor a pantalla completa.
 - **WiFi** configurable por teclado tactil y por web.
 - **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
@@ -57,7 +58,7 @@ MiPanel/
 | Archivo | Responsabilidad |
 |---|---|
 | `src/main.cpp` | Pantalla ST7701, tactil GT911, LVGL, setup/loop |
-| `src/ui.cpp` | Pestanas, visor, pantalla WiFi, iconos |
+| `src/ui.cpp` | Dock, paginas, visor, pantalla WiFi, iconos |
 | `src/net_weather.cpp` | Open-Meteo + geocoding |
 | `src/net_crypto.cpp` | CoinGecko |
 | `src/images.cpp` | LittleFS, JPEGDEC/PNGdec/AnimatedGIF, canvas LVGL |
@@ -104,7 +105,7 @@ Diseno **Aurora** con sidebar en escritorio, navegacion superior en pantallas es
 - **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP).
 - **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
 - **Firmware OTA**: ver version, particion activa, slot siguiente y subir un `.bin`.
-- **Ajustes**: WiFi, estado del sistema y reinicio.
+- **Ajustes**: WiFi, rotacion de pantallas/imagenes, estado del sistema y reinicio.
 
 La web no tiene autenticacion: usala solo en tu red local y no expongas el puerto 80 a Internet. La subida OTA tampoco esta autenticada.
 
@@ -127,7 +128,10 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 - Recomendado 480x480. Las JPEG grandes se reducen; PNG/GIF se centran y recortan.
 - Los GIF se componen frame a frame (transparencia y disposal) y se vuelcan al panel sincronizados con VSYNC.
 - Visor: anterior / play-pausa / siguiente / atras.
-- Las imagenes estaticas avanzan solas cada `slideSec` segundos (por defecto 6).
+- Los controles del visor se ocultan solos a los 2,5 s; un toque sobre la imagen los vuelve a mostrar.
+- Las imagenes (estaticas y GIF) avanzan solas cada `slideSec` segundos (por defecto 10; 0 desactiva).
+- Rotacion de pantallas Clima > Cripto > Imagenes configurable desde la pantalla o la web.
+- Al entrar automaticamente en Imagenes se abre una foto a pantalla completa; cada vuelta empieza por la siguiente.
 - **Subida**: el archivo se recibe en PSRAM (hasta 6 MB) y solo al final se escribe en LittleFS en bloques de 4 KB desde RAM interna. Durante esa escritura la retroiluminacion se apaga para evitar tearing; el parpadeo dura lo que tarde la escritura.
 
 ## API
@@ -159,7 +163,7 @@ Valores por defecto en `include/config.h`:
 
 - Ciudad: Madrid (lat 40.4165, lon -3.70256).
 - Monedas: `bitcoin,ethereum,solana`, divisa `eur`.
-- Clima cada 10 min, cripto cada 120 s, slideshow cada 6 s.
+- Clima cada 10 min, cripto cada 120 s, imagenes cada 10 s y pantallas cada 30 s.
 
 La configuracion real se guarda en `/config.json` y se edita desde la web.
 

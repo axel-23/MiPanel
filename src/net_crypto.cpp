@@ -3,6 +3,7 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include <esp_heap_caps.h>
 #include <ctime>
 #include "app_config.h"
 
@@ -15,6 +16,12 @@ volatile bool g_cryptoDirty = false;
 volatile bool g_cryptoForce = false;
 SemaphoreHandle_t g_cryptoMutex = nullptr;
 static uint32_t s_lastFetch = 0;
+
+CoinHistory g_history;
+volatile bool g_historyDirty = false;
+static volatile bool s_histPending = false;
+static String s_histId;
+static int    s_histRange = 0;
 
 struct CoinDef { const char* id; const char* sym; const char* name; };
 static const CoinDef kCoins[] = {
@@ -176,6 +183,120 @@ bool cryptoFetchNow() {
   return true;
 }
 
+bool cryptoHistoryRequest(const String& id, int range) {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  cryptoLock();
+  g_history.id = id;
+  g_history.range = range;
+  g_history.valid = false;
+  g_history.loading = true;
+  g_history.error = false;
+  g_history.count = 0;
+  cryptoUnlock();
+  s_histId = id;
+  s_histRange = range;
+  s_histPending = true;
+  g_historyDirty = true;
+  return true;
+}
+
+void cryptoHistoryGet(CoinHistory& out) {
+  cryptoLock();
+  out = g_history;
+  cryptoUnlock();
+}
+
+static bool cryptoFetchHistory(const String& id, int range) {
+  int days = range == 0 ? 1 : (range == 1 ? 7 : (range == 2 ? 30 : 365));
+  String currency;
+  configLock();
+  currency = g_cfg.currency;
+  configUnlock();
+
+  String url = "https://api.coingecko.com/api/v3/coins/" + id +
+               "/market_chart?vs_currency=" + currency + "&days=" + String(days);
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setTimeout(15000);
+  http.setReuse(false);
+  if (!http.begin(client, url)) {
+    cryptoLock();
+    g_history.loading = false;
+    g_history.error = true;
+    cryptoUnlock();
+    g_historyDirty = true;
+    return false;
+  }
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.addHeader("User-Agent", "MiPanel/1.0 (ESP32-S3)");
+  http.addHeader("Accept", "application/json");
+  int code = http.GET();
+  if (code != HTTP_CODE_OK) {
+    Serial.printf("[CRIPTO] historia HTTP %d\n", code);
+    http.end();
+    cryptoLock();
+    g_history.loading = false;
+    g_history.error = true;
+    cryptoUnlock();
+    g_historyDirty = true;
+    return false;
+  }
+  DynamicJsonDocument filter(256);
+  filter["prices"] = true;
+  struct PsramAllocator {
+    void* allocate(size_t size) { return heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+    void deallocate(void* p) { free(p); }
+    void* reallocate(void* p, size_t size) { return heap_caps_realloc(p, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+  };
+  BasicJsonDocument<PsramAllocator> doc(24576);
+  DeserializationError err = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+  http.end();
+  if (err) {
+    Serial.printf("[CRIPTO] historia JSON: %s\n", err.c_str());
+    cryptoLock();
+    g_history.loading = false;
+    g_history.error = true;
+    cryptoUnlock();
+    g_historyDirty = true;
+    return false;
+  }
+  JsonArray prices = doc["prices"].as<JsonArray>();
+  int total = prices.size();
+  if (total < 2) {
+    cryptoLock();
+    g_history.loading = false;
+    g_history.error = true;
+    cryptoUnlock();
+    g_historyDirty = true;
+    return false;
+  }
+
+  CoinHistory h;
+  h.id = id;
+  h.range = range;
+  h.count = total < HIST_POINTS ? total : HIST_POINTS;
+  h.valid = true;
+  h.loading = false;
+  h.error = false;
+  h.min = 1e30f;
+  h.max = -1e30f;
+  for (int i = 0; i < h.count; i++) {
+    int idx = (int)((long)i * (total - 1) / (h.count - 1));
+    float v = prices[idx][1].as<float>();
+    h.points[i] = v;
+    if (v < h.min) h.min = v;
+    if (v > h.max) h.max = v;
+  }
+  h.change = h.points[0] > 0 ? ((h.points[h.count - 1] - h.points[0]) / h.points[0]) * 100.0f : 0;
+  cryptoLock();
+  g_history = h;
+  cryptoUnlock();
+  g_historyDirty = true;
+  Serial.printf("[CRIPTO] historia %s rango %d: %d puntos\n", id.c_str(), range, h.count);
+  return true;
+}
+
 static void cryptoTask(void* arg) {
   (void)arg;
   vTaskDelay(pdMS_TO_TICKS(5000));
@@ -188,6 +309,10 @@ static void cryptoTask(void* arg) {
     interval = g_cfg.cryptoSec;
     configUnlock();
 
+    if (s_histPending) {
+      s_histPending = false;
+      cryptoFetchHistory(s_histId, s_histRange);
+    }
     bool due = (s_lastFetch == 0) || (millis() - s_lastFetch >= interval * 1000UL);
     if (WiFi.status() == WL_CONNECTED && (due || force)) {
       cryptoFetchNow();

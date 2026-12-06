@@ -11,7 +11,23 @@ struct CoinData {
   bool   valid  = false;
 };
 
+#define HIST_POINTS 32
+struct CoinHistory {
+  String id;
+  int    range = 0;
+  bool   valid = false;
+  bool   loading = false;
+  bool   error = false;
+  int    count = 0;
+  float  points[HIST_POINTS];
+  float  min = 0;
+  float  max = 0;
+  float  change = 0;
+};
+
 extern CoinData g_coins[MAX_COINS];
+extern CoinHistory g_history;
+extern volatile bool g_historyDirty;
 extern int      g_coinCount;
 extern bool     g_cryptoValid;
 extern bool     g_cryptoError;
@@ -22,6 +38,8 @@ extern SemaphoreHandle_t g_cryptoMutex;
 
 void cryptoBegin();
 bool cryptoFetchNow();
+bool cryptoHistoryRequest(const String& id, int range);
+void cryptoHistoryGet(CoinHistory& out);
 String coinSymbol(const String& id);
 String coinName(const String& id);
 

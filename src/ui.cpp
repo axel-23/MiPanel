@@ -38,7 +38,12 @@ static lv_obj_t* dockText[4] = {nullptr};
 static lv_obj_t* settingsWifi = nullptr;
 static lv_obj_t* settingsIp = nullptr;
 static lv_obj_t* settingsVersion = nullptr;
+static lv_obj_t* settingsScreen = nullptr;
+static lv_obj_t* settingsSlide = nullptr;
 static int       s_curTab = 0;
+static bool      s_autoViewer = false;
+static int       s_nextImage = 0;
+static uint32_t  s_screenAt = 0;
 
 static lv_obj_t* timeLabel = nullptr;
 static lv_obj_t* cityBar = nullptr;
@@ -59,6 +64,21 @@ static lv_obj_t* wxDayDesc[3] = {nullptr};
 
 static lv_obj_t* coinBox = nullptr;
 static lv_obj_t* coinUpdated = nullptr;
+static lv_obj_t* coinSingle = nullptr;
+static lv_obj_t* coinSingleSym = nullptr;
+static lv_obj_t* coinSingleName = nullptr;
+static lv_obj_t* coinSinglePrice = nullptr;
+static lv_obj_t* coinSingleChange = nullptr;
+static lv_obj_t* coinChart = nullptr;
+static lv_obj_t* coinChartMsg = nullptr;
+static lv_chart_series_t* coinSeries = nullptr;
+static lv_obj_t* coinRangeBtn[4] = {nullptr};
+static lv_obj_t* coinStatMax = nullptr;
+static lv_obj_t* coinStatMin = nullptr;
+static lv_obj_t* coinStatChg = nullptr;
+static int s_histRange = 0;
+static String s_histCoin;
+static uint32_t s_histRequestAt = 0;
 
 static lv_obj_t* imgCount = nullptr;
 static lv_obj_t* imgList = nullptr;
@@ -68,6 +88,10 @@ static lv_obj_t* viewerName = nullptr;
 static lv_obj_t* viewerIndex = nullptr;
 static lv_obj_t* viewerInfo = nullptr;
 static lv_obj_t* viewerPlay = nullptr;
+static lv_obj_t* viewerTop = nullptr;
+static lv_obj_t* viewerBot = nullptr;
+static uint32_t  viewerControlsAt = 0;
+static bool      viewerControlsVisible = true;
 
 static lv_obj_t* wifiStatus = nullptr;
 static lv_obj_t* wifiList = nullptr;
@@ -233,10 +257,13 @@ static void styleTab(lv_obj_t* tab) {
 
 /* ---------------- viewer callbacks ---------------- */
 static void cbBackViewer(lv_event_t*) { uiCloseViewer(); }
-static void cbPrev(lv_event_t*) { imagesPrev(); }
-static void cbNext(lv_event_t*) { imagesNext(); }
+static void cbViewerTap(lv_event_t*);
+static void showViewerControls();
+static void cbPrev(lv_event_t*) { imagesPrev(); showViewerControls(); }
+static void cbNext(lv_event_t*) { imagesNext(); showViewerControls(); }
 static void cbPlay(lv_event_t*) {
   imagesTogglePlay();
+  showViewerControls();
   if (viewerPlay) {
     lv_obj_t* l = lv_obj_get_child(viewerPlay, 0);
     if (l) lv_label_set_text(l, imagesIsPlaying() ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
@@ -290,6 +317,7 @@ static void cbWifiConnect(lv_event_t*) {
 }
 
 static void cbWifiClose(lv_event_t*) {
+  s_screenAt = millis();
   if (scrMain) lv_scr_load_anim(scrMain, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0, false);
 }
 
@@ -344,6 +372,13 @@ static void cbCryptoRefresh(lv_event_t*) {
   if (coinUpdated) lv_label_set_text(coinUpdated, "Actualizando...");
 }
 
+static void updateCrypto();
+static void cbRange(lv_event_t* e) {
+  s_histRange = (int)(intptr_t)lv_event_get_user_data(e);
+  s_histRequestAt = 0;
+  updateCrypto();
+}
+
 static void buildCryptoTab(lv_obj_t* tab) {
   styleTab(tab);
   mkLabel(tab, "Criptomonedas", &lv_font_montserrat_20, C_TEXT, 16, 8, 280, 26);
@@ -361,6 +396,36 @@ static void buildCryptoTab(lv_obj_t* tab) {
   lv_obj_set_flex_align(coinBox, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_set_scroll_dir(coinBox, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(coinBox, LV_SCROLLBAR_MODE_AUTO);
+
+  coinSingle = mkPanel(tab, 12, 62, 456, 300, C_PANEL, 14);
+  coinSingleSym = mkLabel(coinSingle, "BTC", &lv_font_montserrat_20, C_ACCENT, 12, 8, 100, 26);
+  coinSingleName = mkLabel(coinSingle, "Bitcoin", &lv_font_montserrat_14, C_MUTED, 12, 34, 220, 20);
+  coinSingleChange = mkLabel(coinSingle, "", &lv_font_montserrat_16, C_GREEN, 260, 8, 184, 22, LV_TEXT_ALIGN_RIGHT);
+  coinSinglePrice = mkLabel(coinSingle, "--", &lv_font_montserrat_28, C_TEXT, 12, 54, 432, 38);
+  const char* rlabels[4] = {"24H", "7D", "30D", "1A"};
+  for (int i = 0; i < 4; i++) {
+    coinRangeBtn[i] = mkButton(coinSingle, rlabels[i], 12 + i * 108, 96, 100, 26, cbRange, (void*)(intptr_t)i);
+  }
+  coinChart = lv_chart_create(coinSingle);
+  lv_obj_set_pos(coinChart, 12, 128);
+  lv_obj_set_size(coinChart, 432, 108);
+  lv_obj_set_style_bg_opa(coinChart, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(coinChart, 0, 0);
+  lv_obj_set_style_pad_all(coinChart, 0, 0);
+  lv_obj_set_style_width(coinChart, 0, LV_PART_INDICATOR);
+  lv_obj_set_style_height(coinChart, 0, LV_PART_INDICATOR);
+  lv_obj_set_style_line_width(coinChart, 2, LV_PART_ITEMS);
+  lv_chart_set_type(coinChart, LV_CHART_TYPE_LINE);
+  lv_chart_set_point_count(coinChart, HIST_POINTS);
+  lv_chart_set_div_line_count(coinChart, 3, 0);
+  lv_chart_set_range(coinChart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
+  coinSeries = lv_chart_add_series(coinChart, lv_color_hex(C_ACCENT), LV_CHART_AXIS_PRIMARY_Y);
+  coinChartMsg = mkLabel(coinSingle, "Cargando historico...", &lv_font_montserrat_14,
+                         C_MUTED, 12, 166, 432, 20, LV_TEXT_ALIGN_CENTER);
+  coinStatMax = mkLabel(coinSingle, "Max --", &lv_font_montserrat_12, C_MUTED, 12, 246, 140, 18);
+  coinStatMin = mkLabel(coinSingle, "Min --", &lv_font_montserrat_12, C_MUTED, 160, 246, 140, 18);
+  coinStatChg = mkLabel(coinSingle, "Cambio --", &lv_font_montserrat_12, C_MUTED, 308, 246, 136, 18);
+  lv_obj_add_flag(coinSingle, LV_OBJ_FLAG_HIDDEN);
 }
 
 /* ---------------- build images tab ---------------- */
@@ -395,29 +460,69 @@ static void cbReboot(lv_event_t*) {
   delay(400);
   ESP.restart();
 }
+static void updateSettings();
+
+static const uint16_t kScreenOpts[] = {0, 15, 30, 60, 300};
+static const uint16_t kSlideOpts[] = {0, 5, 10, 30, 60, 300};
+
+static String fmtSec(uint16_t v) {
+  if (v == 0) return "Off";
+  if (v >= 60) return String(v / 60) + " min";
+  return String(v) + " s";
+}
+
+static uint16_t nextSec(const uint16_t* opts, int n, uint16_t cur) {
+  int idx = 0;
+  for (int i = 0; i < n; i++) if (opts[i] <= cur) idx = i;
+  return opts[(idx + 1) % n];
+}
+
+static void cbCycleScreen(lv_event_t*) {
+  configLock();
+  g_cfg.screenSec = nextSec(kScreenOpts, 5, g_cfg.screenSec);
+  uint16_t v = g_cfg.screenSec;
+  configUnlock();
+  configSave();
+  s_screenAt = millis();
+  updateSettings();
+  uiToast((String("Pantallas: ") + fmtSec(v)).c_str());
+}
+
+static void cbCycleSlide(lv_event_t*) {
+  configLock();
+  g_cfg.slideSec = nextSec(kSlideOpts, 6, g_cfg.slideSec);
+  uint16_t v = g_cfg.slideSec;
+  configUnlock();
+  configSave();
+  updateSettings();
+  uiToast((String("Imagenes: ") + fmtSec(v)).c_str());
+}
 
 static void buildSettingsPage(lv_obj_t* page) {
   styleTab(page);
   mkLabel(page, "Ajustes", &lv_font_montserrat_20, C_TEXT, 16, 8, 300, 26);
 
-  lv_obj_t* wifi = mkPanel(page, 16, 44, 448, 78, C_PANEL, 14);
-  mkLabel(wifi, "WiFi", &lv_font_montserrat_16, C_TEXT, 12, 8, 200, 20);
-  settingsWifi = mkLabel(wifi, "--", &lv_font_montserrat_14, C_MUTED, 12, 32, 290, 20);
-  mkButton(wifi, "Configurar", 320, 20, 116, 36, cbWifiSettings, nullptr);
+  lv_obj_t* wifi = mkPanel(page, 16, 42, 448, 66, C_PANEL, 14);
+  mkLabel(wifi, "WiFi", &lv_font_montserrat_16, C_TEXT, 12, 6, 200, 20);
+  settingsWifi = mkLabel(wifi, "--", &lv_font_montserrat_14, C_MUTED, 12, 28, 290, 20);
+  mkButton(wifi, "Configurar", 320, 16, 116, 34, cbWifiSettings, nullptr);
 
-  lv_obj_t* sys = mkPanel(page, 16, 134, 448, 112, C_PANEL, 14);
-  mkLabel(sys, "Sistema", &lv_font_montserrat_16, C_TEXT, 12, 8, 200, 20);
-  settingsIp = mkLabel(sys, "IP --", &lv_font_montserrat_14, C_MUTED, 12, 36, 424, 20);
-  settingsVersion = mkLabel(sys, "Firmware --", &lv_font_montserrat_14, C_MUTED, 12, 60, 424, 20);
-  mkLabel(sys, "Pantalla 480x480 - ST7701", &lv_font_montserrat_14, C_MUTED, 12, 84, 424, 20);
+  lv_obj_t* rot = mkPanel(page, 16, 116, 448, 100, C_PANEL, 14);
+  mkLabel(rot, "Rotacion", &lv_font_montserrat_16, C_TEXT, 12, 6, 200, 20);
+  mkLabel(rot, "Pantallas", &lv_font_montserrat_14, C_MUTED, 12, 32, 140, 20);
+  settingsScreen = mkButton(rot, "30 s", 300, 26, 130, 30, cbCycleScreen, nullptr);
+  mkLabel(rot, "Imagenes", &lv_font_montserrat_14, C_MUTED, 12, 64, 140, 20);
+  settingsSlide = mkButton(rot, "10 s", 300, 58, 130, 30, cbCycleSlide, nullptr);
 
-  lv_obj_t* act = mkPanel(page, 16, 258, 448, 96, C_PANEL, 14);
-  mkLabel(act, "Acciones", &lv_font_montserrat_16, C_TEXT, 12, 8, 200, 20);
-  mkButton(act, "Teclado WiFi", 12, 38, 200, 38, cbWifiSettings, nullptr);
-  mkButton(act, "Reiniciar", 236, 38, 200, 38, cbReboot, nullptr);
+  lv_obj_t* sys = mkPanel(page, 16, 224, 448, 70, C_PANEL, 14);
+  mkLabel(sys, "Sistema", &lv_font_montserrat_16, C_TEXT, 12, 4, 200, 20);
+  settingsIp = mkLabel(sys, "IP --", &lv_font_montserrat_14, C_MUTED, 12, 24, 424, 18);
+  settingsVersion = mkLabel(sys, "Firmware --", &lv_font_montserrat_12, C_MUTED, 12, 44, 424, 18);
 
-  mkLabel(page, "MiPanel 4.0 - LVGL 8.3 - ESP32-S3", &lv_font_montserrat_14,
-          C_MUTED, 16, 360, 448, 18, LV_TEXT_ALIGN_CENTER);
+  lv_obj_t* act = mkPanel(page, 16, 302, 448, 66, C_PANEL, 14);
+  mkLabel(act, "Acciones", &lv_font_montserrat_16, C_TEXT, 12, 4, 200, 20);
+  mkButton(act, "Teclado WiFi", 12, 28, 200, 30, cbWifiSettings, nullptr);
+  mkButton(act, "Reiniciar", 236, 28, 200, 30, cbReboot, nullptr);
 }
 
 /* ---------------- bottom dock ---------------- */
@@ -475,7 +580,20 @@ static void updateSettings() {
   }
   String ip = g_wifi.connected ? g_wifi.ip : String("--");
   lv_label_set_text_fmt(settingsIp, "IP %s  -  AP %s", ip.c_str(), wifiApSsid().c_str());
-  lv_label_set_text(settingsVersion, "Firmware v" MP_VERSION "  -  OTA dual");
+  lv_label_set_text(settingsVersion, "Firmware v" MP_VERSION "  -  480x480");
+  uint16_t ss, sl;
+  configLock();
+  ss = g_cfg.screenSec;
+  sl = g_cfg.slideSec;
+  configUnlock();
+  if (settingsScreen) {
+    lv_obj_t* l = lv_obj_get_child(settingsScreen, 0);
+    if (l) lv_label_set_text(l, fmtSec(ss).c_str());
+  }
+  if (settingsSlide) {
+    lv_obj_t* l = lv_obj_get_child(settingsSlide, 0);
+    if (l) lv_label_set_text(l, fmtSec(sl).c_str());
+  }
 }
 
 /* ---------------- build main screen ---------------- */
@@ -532,6 +650,7 @@ static void buildViewerScreen() {
   lv_obj_clear_flag(scrViewer, LV_OBJ_FLAG_SCROLLABLE);
 
   viewerCanvas = imagesCreateCanvas(scrViewer);
+  lv_obj_add_flag(viewerCanvas, LV_OBJ_FLAG_CLICKABLE);
 
   lv_obj_t* top = lv_obj_create(scrViewer);
   lv_obj_set_pos(top, 0, 0);
@@ -542,6 +661,7 @@ static void buildViewerScreen() {
   lv_obj_set_style_radius(top, 0, 0);
   lv_obj_set_style_pad_all(top, 0, 0);
   lv_obj_clear_flag(top, LV_OBJ_FLAG_SCROLLABLE);
+  viewerTop = top;
   mkButton(top, LV_SYMBOL_LEFT, 0, 0, 44, 44, cbBackViewer, nullptr);
   viewerName = mkLabel(top, "Sin imagenes", &lv_font_montserrat_16, C_TEXT, 52, 8, 410, 28);
 
@@ -554,6 +674,7 @@ static void buildViewerScreen() {
   lv_obj_set_style_radius(bot, 0, 0);
   lv_obj_set_style_pad_all(bot, 0, 0);
   lv_obj_clear_flag(bot, LV_OBJ_FLAG_SCROLLABLE);
+  viewerBot = bot;
   mkButton(bot, LV_SYMBOL_LEFT, 10, 8, 56, 40, cbPrev, nullptr);
   viewerPlay = mkButton(bot, LV_SYMBOL_PAUSE, 74, 8, 64, 40, cbPlay, nullptr, true);
   mkButton(bot, LV_SYMBOL_RIGHT, 146, 8, 56, 40, cbNext, nullptr);
@@ -561,6 +682,33 @@ static void buildViewerScreen() {
   viewerInfo = mkLabel(bot, "", &lv_font_montserrat_14, C_MUTED, 280, 14, 190, 24, LV_TEXT_ALIGN_RIGHT);
 
   imagesAttachViewer(viewerCanvas, viewerName, viewerInfo);
+  lv_obj_add_event_cb(viewerCanvas, cbViewerTap, LV_EVENT_CLICKED, nullptr);
+}
+
+static void showViewerControls() {
+  if (viewerTop) lv_obj_clear_flag(viewerTop, LV_OBJ_FLAG_HIDDEN);
+  if (viewerBot) lv_obj_clear_flag(viewerBot, LV_OBJ_FLAG_HIDDEN);
+  viewerControlsVisible = true;
+  viewerControlsAt = millis();
+}
+
+static void hideViewerControls() {
+  if (viewerTop) lv_obj_add_flag(viewerTop, LV_OBJ_FLAG_HIDDEN);
+  if (viewerBot) lv_obj_add_flag(viewerBot, LV_OBJ_FLAG_HIDDEN);
+  viewerControlsVisible = false;
+}
+
+static void cbViewerTap(lv_event_t*) {
+  if (s_autoViewer) {
+    s_autoViewer = false;
+    s_screenAt = millis();
+    showViewerControls();
+    uiToast("Rotacion en pausa");
+  } else if (viewerControlsVisible) {
+    hideViewerControls();
+  } else {
+    showViewerControls();
+  }
 }
 
 /* ---------------- build wifi screen ---------------- */
@@ -781,10 +929,12 @@ static void updateCrypto() {
   off = g_cfg.utcOffset;
   configUnlock();
 
-  if (!coinBox) return;
+  if (!coinBox || !coinSingle) return;
   lv_obj_clean(coinBox);
 
   if (n == 0 || !valid) {
+    lv_obj_add_flag(coinSingle, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(coinBox, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t* l = mkLabel(coinBox, error ? "Error de red. Reintentando..." : "Esperando datos...",
                           &lv_font_montserrat_16, C_MUTED, 8, 8, 430, 24);
     (void)l;
@@ -792,6 +942,64 @@ static void updateCrypto() {
     return;
   }
 
+  if (n == 1) {
+    lv_obj_add_flag(coinBox, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(coinSingle, LV_OBJ_FLAG_HIDDEN);
+    CoinData& c = coins[0];
+    lv_label_set_text(coinSingleSym, c.symbol.c_str());
+    lv_label_set_text(coinSingleName, c.name.c_str());
+    lv_label_set_text(coinSinglePrice, mpFormatMoney(c.price, currency).c_str());
+    String ch = mpFormatChange(c.change);
+    if (c.change >= 0) ch = String(LV_SYMBOL_UP) + " " + ch;
+    else ch = String(LV_SYMBOL_DOWN) + " " + ch;
+    lv_label_set_text(coinSingleChange, ch.c_str());
+    lv_obj_set_style_text_color(coinSingleChange, lv_color_hex(c.change >= 0 ? C_GREEN : C_RED), 0);
+
+    for (int i = 0; i < 4; i++) {
+      bool on = (i == s_histRange);
+      lv_obj_set_style_bg_color(coinRangeBtn[i], lv_color_hex(on ? C_ACCENT : C_PANEL2), 0);
+      lv_obj_set_style_bg_opa(coinRangeBtn[i], LV_OPA_COVER, 0);
+      lv_obj_t* l = lv_obj_get_child(coinRangeBtn[i], 0);
+      if (l) lv_obj_set_style_text_color(l, lv_color_hex(on ? 0x04222A : C_MUTED), 0);
+    }
+
+    CoinHistory h;
+    cryptoHistoryGet(h);
+    bool matches = h.valid && h.id == c.id && h.range == s_histRange;
+    if (s_curTab == 1 && !matches && !h.loading && millis() - s_histRequestAt > 4000) {
+      cryptoHistoryRequest(c.id, s_histRange);
+      s_histRequestAt = millis();
+      cryptoHistoryGet(h);
+    }
+
+    if (matches && h.count > 1) {
+      lv_obj_clear_flag(coinChart, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_add_flag(coinChartMsg, LV_OBJ_FLAG_HIDDEN);
+      lv_chart_set_point_count(coinChart, h.count);
+      lv_chart_set_range(coinChart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
+      float span = h.max - h.min;
+      if (span <= 0) span = 1;
+      for (int i = 0; i < h.count; i++) {
+        lv_chart_set_next_value(coinChart, coinSeries, (lv_coord_t)((h.points[i] - h.min) * 1000.0f / span));
+      }
+      lv_label_set_text_fmt(coinStatMax, "Max %s", mpFormatMoney(h.max, currency).c_str());
+      lv_label_set_text_fmt(coinStatMin, "Min %s", mpFormatMoney(h.min, currency).c_str());
+      lv_label_set_text_fmt(coinStatChg, "Cambio %s", mpFormatChange(h.change).c_str());
+    } else {
+      lv_obj_add_flag(coinChart, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_clear_flag(coinChartMsg, LV_OBJ_FLAG_HIDDEN);
+      lv_label_set_text(coinChartMsg, h.error ? "Sin historico" : "Cargando historico...");
+    }
+
+    if (coinUpdated) {
+      String t = mpTimeHM(updated, off);
+      lv_label_set_text_fmt(coinUpdated, "Actualizado %s  |  1 moneda", t.c_str());
+    }
+    return;
+  }
+
+  lv_obj_add_flag(coinSingle, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_clear_flag(coinBox, LV_OBJ_FLAG_HIDDEN);
   for (int i = 0; i < n; i++) {
     if (!coins[i].valid) continue;
     lv_obj_t* row = mkPanel(coinBox, 0, 0, 440, 72, C_PANEL, 12);
@@ -856,6 +1064,7 @@ void uiImagesChanged() {
 
 void uiOpenViewer(int index) {
   if (imagesCount() == 0) { uiToast("No hay imagenes"); return; }
+  s_autoViewer = false;
   bool already = (lv_scr_act() == scrViewer);
   if (already) {
     lv_scr_load(scrMain);
@@ -868,12 +1077,19 @@ void uiOpenViewer(int index) {
     lv_obj_t* l = lv_obj_get_child(viewerPlay, 0);
     if (l) lv_label_set_text(l, imagesIsPlaying() ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
   }
+  showViewerControls();
   lv_scr_load_anim(scrViewer, LV_SCR_LOAD_ANIM_MOVE_LEFT, 200, 0, false);
 }
 
 void uiCloseViewer() {
+  bool wasAuto = s_autoViewer;
+  int n = imagesCount();
+  if (n > 0) s_nextImage = (imagesCurrent() + 1) % n;
+  s_autoViewer = false;
   imagesSetActive(false);
   imagesClose();
+  showViewerControls();
+  if (!wasAuto) s_screenAt = millis();
   if (scrMain) lv_scr_load_anim(scrMain, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0, false);
 }
 
@@ -890,8 +1106,9 @@ void uiShowWifi() {
   wifiShowKeyboard();
 }
 
-void uiShowTab(int n) {
+static void showPage(int n, bool fromRotation) {
   if (!scrMain) return;
+  if (uiViewerActive()) uiCloseViewer();
   imagesSetActive(false);
   imagesClose();
   lv_scr_load(scrMain);
@@ -905,8 +1122,22 @@ void uiShowTab(int n) {
     else lv_obj_add_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
   }
   dockSetActive(n);
+  if (n == 2 && fromRotation && imagesCount() > 0) {
+    int idx = s_nextImage % imagesCount();
+    s_autoViewer = true;
+    uiOpenViewer(idx);
+    s_autoViewer = true;
+    hideViewerControls();
+    imagesSetActive(true);
+  } else {
+    s_autoViewer = false;
+  }
+  if (!fromRotation) s_screenAt = millis();
+  if (n == 1) updateCrypto();
   if (n == 3) updateSettings();
 }
+
+void uiShowTab(int n) { showPage(n, false); }
 
 void uiToast(const char* msg) {
   if (!toast) {
@@ -937,6 +1168,7 @@ void uiBegin() {
   updateCrypto();
   updateClock();
   updateSettings();
+  s_screenAt = millis();
 }
 
 String uiDebugInfo() {
@@ -994,8 +1226,31 @@ void uiLoop() {
     updateSettings();
   }
 
+  if (uiViewerActive() && viewerControlsVisible && millis() - viewerControlsAt >= 2500) {
+    hideViewerControls();
+  }
+
+  static uint32_t lastRot = 0;
+  if (millis() - lastRot >= 1000) {
+    lastRot = millis();
+    uint16_t screenSec;
+    configLock();
+    screenSec = g_cfg.screenSec;
+    configUnlock();
+    bool wifiScreen = (lv_scr_act() == scrWifi);
+    bool manualViewer = uiViewerActive() && !s_autoViewer;
+    if (screenSec > 0 && !wifiScreen && !manualViewer && s_curTab < 3) {
+      if (millis() - s_screenAt >= (uint32_t)screenSec * 1000UL) {
+        s_screenAt = millis();
+        if (s_curTab == 2) showPage(0, true);
+        else showPage(s_curTab + 1, true);
+      }
+    }
+  }
+
   if (g_weatherDirty) { g_weatherDirty = false; updateWeather(); }
   if (g_cryptoDirty)  { g_cryptoDirty = false; updateCrypto(); }
+  if (g_historyDirty) { g_historyDirty = false; updateCrypto(); }
 
   static bool ntpReady = false;
   if (!ntpReady && std::time(nullptr) > 1600000000) {

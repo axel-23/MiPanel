@@ -10,7 +10,13 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 - Panel web Aurora con sidebar, dashboard, tema claro/oscuro y navegacion por secciones.
 - Nueva UI de pantalla con dock inferior: Clima / Cripto / Imagenes / Ajustes.
-- Pantalla de Ajustes con WiFi, estado del sistema, version y reinicio.
+- Pantalla de Ajustes con WiFi, rotacion de pantallas/imagenes, estado del sistema, version y reinicio.
+- Visor inmersivo: controles auto-ocultos a los 2,5 s y toque para mostrarlos.
+- Rotacion automatica de imagenes (incluye GIF) y rotacion Clima > Cripto > Imagenes.
+- Al entrar en Imagenes por rotacion se abre una foto a pantalla completa y cada vuelta avanza.
+- Configuracion `screenSec` y `slideSec` persistida y editable desde pantalla y web.
+- Cripto con grafica para una sola moneda, rangos 24H/7D/30D/1A y cache de historico.
+- Descarga de historico CoinGecko en tarea de red con parser en PSRAM y downsample a 32 puntos.
 
 ### Changed
 

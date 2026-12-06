@@ -31,6 +31,7 @@
 #define DEF_CURRENCY    "eur"
 #define DEF_WEATHER_MIN 10
 #define DEF_CRYPTO_SEC  120
-#define DEF_SLIDE_SEC   6
+#define DEF_SLIDE_SEC   10
+#define DEF_SCREEN_SEC  30
 #define DEF_UTC_OFFSET  3600
 #define DEF_TZ          "Europe/Madrid"
