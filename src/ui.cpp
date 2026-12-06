@@ -76,8 +76,9 @@ static lv_obj_t* coinRangeBtn[4] = {nullptr};
 static lv_obj_t* coinStatMax = nullptr;
 static lv_obj_t* coinStatMin = nullptr;
 static lv_obj_t* coinStatChg = nullptr;
+static lv_obj_t* coinBackBtn = nullptr;
+static int s_detailIndex = -1;
 static int s_histRange = 0;
-static String s_histCoin;
 static uint32_t s_histRequestAt = 0;
 
 static lv_obj_t* imgCount = nullptr;
@@ -378,10 +379,23 @@ static void cbRange(lv_event_t* e) {
   s_histRequestAt = 0;
   updateCrypto();
 }
+static void cbCoinBack(lv_event_t*) {
+  s_detailIndex = -1;
+  s_histRange = 0;
+  updateCrypto();
+}
+static void cbCoinDetail(lv_event_t* e) {
+  s_detailIndex = (int)(intptr_t)lv_event_get_user_data(e);
+  s_histRange = 0;
+  s_histRequestAt = 0;
+  updateCrypto();
+}
 
 static void buildCryptoTab(lv_obj_t* tab) {
   styleTab(tab);
-  mkLabel(tab, "Criptomonedas", &lv_font_montserrat_20, C_TEXT, 16, 8, 280, 26);
+  mkLabel(tab, "Criptomonedas", &lv_font_montserrat_20, C_TEXT, 16, 8, 220, 26);
+  coinBackBtn = mkButton(tab, "<", 244, 6, 70, 30, cbCoinBack, nullptr);
+  lv_obj_add_flag(coinBackBtn, LV_OBJ_FLAG_HIDDEN);
   mkButton(tab, "Actualizar", 340, 6, 124, 30, cbCryptoRefresh, nullptr);
   coinUpdated = mkLabel(tab, "Esperando datos...", &lv_font_montserrat_14, C_MUTED, 16, 38, 448, 18);
 
@@ -942,10 +956,16 @@ static void updateCrypto() {
     return;
   }
 
-  if (n == 1) {
+  if (s_detailIndex >= n) s_detailIndex = -1;
+  if (n == 1 || (s_detailIndex >= 0 && s_detailIndex < n)) {
     lv_obj_add_flag(coinBox, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(coinSingle, LV_OBJ_FLAG_HIDDEN);
-    CoinData& c = coins[0];
+    if (coinBackBtn) {
+      if (n > 1) lv_obj_clear_flag(coinBackBtn, LV_OBJ_FLAG_HIDDEN);
+      else lv_obj_add_flag(coinBackBtn, LV_OBJ_FLAG_HIDDEN);
+    }
+    int idx = (n == 1) ? 0 : s_detailIndex;
+    CoinData& c = coins[idx];
     lv_label_set_text(coinSingleSym, c.symbol.c_str());
     lv_label_set_text(coinSingleName, c.name.c_str());
     lv_label_set_text(coinSinglePrice, mpFormatMoney(c.price, currency).c_str());
@@ -993,18 +1013,21 @@ static void updateCrypto() {
 
     if (coinUpdated) {
       String t = mpTimeHM(updated, off);
-      lv_label_set_text_fmt(coinUpdated, "Actualizado %s  |  1 moneda", t.c_str());
+      lv_label_set_text_fmt(coinUpdated, "Actualizado %s  |  %d monedas", t.c_str(), n);
     }
     return;
   }
 
   lv_obj_add_flag(coinSingle, LV_OBJ_FLAG_HIDDEN);
+  if (coinBackBtn) lv_obj_add_flag(coinBackBtn, LV_OBJ_FLAG_HIDDEN);
   lv_obj_clear_flag(coinBox, LV_OBJ_FLAG_HIDDEN);
   for (int i = 0; i < n; i++) {
     if (!coins[i].valid) continue;
     lv_obj_t* row = mkPanel(coinBox, 0, 0, 440, 72, C_PANEL, 12);
     lv_obj_set_width(row, 440);
     lv_obj_set_height(row, 72);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(row, cbCoinDetail, LV_EVENT_CLICKED, (void*)(intptr_t)i);
 
     lv_obj_t* sym = mkLabel(row, coins[i].symbol.c_str(), &lv_font_montserrat_20, C_ACCENT, 12, 6, 120, 26);
     (void)sym;
@@ -1114,6 +1137,7 @@ static void showPage(int n, bool fromRotation) {
   lv_scr_load(scrMain);
   if (n < 0) n = 0;
   if (n > 3) n = 3;
+  if (n != 1) s_detailIndex = -1;
   s_curTab = n;
   lv_obj_t* pages[4] = {pageWeather, pageCrypto, pageImages, pageSettings};
   for (int i = 0; i < 4; i++) {
@@ -1239,7 +1263,8 @@ void uiLoop() {
     configUnlock();
     bool wifiScreen = (lv_scr_act() == scrWifi);
     bool manualViewer = uiViewerActive() && !s_autoViewer;
-    if (screenSec > 0 && !wifiScreen && !manualViewer && s_curTab < 3) {
+    bool cryptoDetail = (s_curTab == 1 && s_detailIndex >= 0);
+    if (screenSec > 0 && !wifiScreen && !manualViewer && !cryptoDetail && s_curTab < 3) {
       if (millis() - s_screenAt >= (uint32_t)screenSec * 1000UL) {
         s_screenAt = millis();
         if (s_curTab == 2) showPage(0, true);

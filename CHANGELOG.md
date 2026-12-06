@@ -19,6 +19,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Descarga de historico CoinGecko en tarea de red con parser en PSRAM y downsample a 32 puntos.
 - La web muestra el mercado actual y confirma la actualizacion de cripto (o el reintento).
 - Corregido el historico: payload de ~30 KB requeria un pool mayor; se usa `getString()` y documento PSRAM de 64 KB.
+- Detalle de cripto al tocar una fila en listas de 2-5 monedas, con boton de volver.
+- Confirmacion real de actualizacion en la web mediante `crypto_seq` y tarjeta de mercado actual.
 
 ### Changed
 

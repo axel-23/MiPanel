@@ -4,7 +4,7 @@ Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima,
 
 - **Clima** actual + prevision de 3 dias (Open-Meteo, sin API key).
 - **Criptomonedas** con precio y variacion 24 h (CoinGecko).
-- **Cripto con grafica** para una sola moneda: 24H / 7D / 30D / 1A, max/min y cambio del periodo. Con varias monedas se mantiene la lista compacta.
+- **Cripto con grafica**: 24H / 7D / 30D / 1A, max/min y cambio del periodo. Con varias monedas, toca una fila para abrir su detalle y volver con la flecha.
 - **Galeria** JPG, JPEG, PNG y GIF en LittleFS, con visor a pantalla completa.
 - **WiFi** configurable por teclado tactil y por web.
 - **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
