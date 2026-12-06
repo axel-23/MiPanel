@@ -1,0 +1,108 @@
+# Arquitectura
+
+## Vision general
+
+MiPanel es una app Arduino/PlatformIO para ESP32-S3 con pantalla RGB ST7701 de 480x480.
+LVGL dibuja la UI sobre un canvas de 480x480 y el panel RGB refresca desde un unico framebuffer en PSRAM.
+
+```
+Open-Meteo / CoinGecko
+        │ HTTPS
+        ▼
+ Tasks: weather / crypto  ──► datos bajo mutex ──► UI (LVGL)
+        │
+WebServer (puerto 80) ──► config.json / LittleFS / imagenes
+        │
+LVGL timer ──► flush parcial ──► framebuffer PSRAM ──► LCD RGB DMA
+GIF RAW ──► canvas PSRAM ──► blit directo VSYNC ──► framebuffer PSRAM
+```
+
+## Arranque
+
+1. `LittleFS.begin(true)`: monta/crea la particion de imagenes.
+2. `configBegin()`: carga `/config.json` o aplica valores por defecto.
+3. `imagesBegin()`: asegura `/images` y escanea archivos.
+4. `displayBegin()`: ST7701, GT911, LVGL, tema y callback VSYNC.
+5. `wifiBegin()`: AP+STA, credenciales y mDNS.
+6. `weatherBegin()` / `cryptoBegin()`: tareas FreeRTOS de red.
+7. `uiBegin()`: crea pantallas, pestanas y visor.
+8. `webuiBegin()`: registra rutas HTTP.
+
+El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler()`.
+
+## Modulos
+
+- `main.cpp`: inicializacion de hardware, LVGL, callback de frame del panel y blit directo.
+- `ui.*`: pantallas, pestanas, visor, teclado WiFi, iconos y actualizaciones.
+- `net_weather.*`: Open-Meteo, geocoding y mapeo de codigos WMO.
+- `net_crypto.*`: CoinGecko simple price y tabla de simbolos.
+- `images.*`: escaneo de LittleFS, JPEG/PNG/GIF, canvas LVGL y composicion GIF.
+- `webui.*`: config, estado, geocode, upload, delete, show, screenshot y WiFi.
+- `wifi_manager.*`: AP+STA, credenciales, escaneo y fallback al driver.
+- `app_config.*`: modelo de configuracion y persistencia JSON.
+- `util.*`: formato de dinero/fecha/bytes, acentos y saneado de nombres.
+- `screenshot.*`: captura BMP 24-bit del framebuffer.
+- `display.h`: API de blit directo y contador de frames VSYNC.
+
+## Display y tearing
+
+El panel RGB de Arduino_GFX usa **un solo framebuffer en PSRAM** y el LCD lo escanea continuamente.
+
+- LVGL usa un draw buffer pequeno y hace flush parcial.
+- Para GIF se evita el flush de LVGL: se compone el frame en el canvas PSRAM y se copia directamente al framebuffer del panel.
+- La copia espera al callback `on_frame_trans_done` del LCD (VSYNC) y solo escribe la zona visible entre las barras del visor (y=44..423).
+- Las barras superior/inferior son opacas para no mostrar el frame anterior.
+- `Arduino_GFX` esta parcheado en `lib/Arduino_GFX` con `setFrameDoneCallback()`.
+
+## Subida de imagenes
+
+Las escrituras a flash deshabilitan cache/PSRAM y pueden provocar underrun del DMA del LCD.
+
+1. El archivo se recibe en un buffer PSRAM que crece hasta 4 MB.
+2. Al terminar, se muestra "Guardando imagen..." y se apaga la retroiluminacion.
+3. Se escribe el buffer completo en LittleFS.
+4. Se enciende la retroiluminacion y se recarga la galeria.
+
+El parpadeo negro es deliberado y evita el tearing visible.
+
+## Tareas y concurrencia
+
+- `weather` y `crypto` corren en FreeRTOS (core 0, prioridad 1) y escriben estructuras protegidas por mutex.
+- La UI solo se toca desde el `loop()` principal.
+- El servidor web es sincrono y se atiende desde `loop()`.
+- `config` tiene su propio mutex; las tareas copian la configuracion bajo lock.
+
+## Almacenamiento
+
+`partitions.csv`:
+
+| Particion | Offset | Tamano |
+|---|---|---|
+| nvs | 0x9000 | 0x5000 |
+| otadata | 0xe000 | 0x2000 |
+| app0 | 0x10000 | 0x500000 (5 MB) |
+| spiffs (LittleFS) | 0x510000 | 0xAF0000 (~11 MB) |
+
+- `/config.json`: configuracion.
+- `/images/*`: galeria.
+- `/screenshot.bmp`: ultima captura.
+
+## Memoria
+
+- Canvas LVGL 480x480 RGB565: ~460 KB PSRAM.
+- Buffer de frame GIF: pixeles + canvas, variable.
+- Buffer de subida: hasta 4 MB PSRAM.
+- Draw buffer LVGL: 480x40 en SRAM interna.
+- El panel RGB reserva su framebuffer en PSRAM.
+
+## Limitaciones conocidas
+
+- Un solo framebuffer de LCD; la sincronizacion VSYNC reduce el tearing, no lo elimina al 100% en todos los paneles.
+- Sin OTA.
+- Sin soporte de SD en la app.
+- Web sin autenticacion (red local).
+- UI en ASCII por las fuentes incluidas.
+
+## Correcciones documentadas
+
+Ver [docs/fixes/README.md](fixes/README.md).

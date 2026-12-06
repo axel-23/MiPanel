@@ -1,0 +1,168 @@
+# MiPanel 4.0
+
+Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima, criptomonedas y galeria de imagenes.
+
+- **Clima** actual + prevision de 3 dias (Open-Meteo, sin API key).
+- **Criptomonedas** con precio y variacion 24 h (CoinGecko).
+- **Galeria** JPG, JPEG, PNG y GIF en LittleFS, con visor a pantalla completa.
+- **WiFi** configurable por teclado tactil y por web.
+- **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes y captura de pantalla.
+- **UI LVGL 8.3** con pestanas CLIMA / CRIPTO / IMAGENES.
+
+## Capturas
+
+| Clima | Cripto |
+|---|---|
+| ![Clima](docs/screenshots/clima.png) | ![Cripto](docs/screenshots/cripto.png) |
+
+| Imagenes | Teclado WiFi |
+|---|---|
+| ![Imagenes](docs/screenshots/imagenes.png) | ![Teclado WiFi](docs/screenshots/wifi-keyboard.png) |
+
+| Visor GIF |
+|---|
+| ![GIF](docs/screenshots/gif.png) |
+
+## Hardware
+
+- ESP32-S3-WROOM-1 (16 MB flash, 8 MB PSRAM).
+- Pantalla ST7701S RGB 480x480.
+- Tactil GT911 (I2C: SDA 19, SCL 45).
+- Backlight GPIO 38.
+- Lector SD en placa (no usado por la app; las imagenes van a LittleFS).
+
+## Estructura del repositorio
+
+```
+MiPanel/
+  platformio.ini          configuracion PlatformIO
+  partitions.csv          app 5 MB + LittleFS ~11 MB
+  include/                cabeceras del proyecto + lv_conf.h
+  src/                    main.cpp y modulos .cpp
+  lib/                    librerias locales (Arduino_GFX parcheado, decoders, etc.)
+  docs/
+    ARCHITECTURE.md       diseno interno y flujo de datos
+    fixes/                notas tecnicas de cada correccion
+    screenshots/          capturas de la UI
+  CONTRIBUTING.md         ramas, commits y flujo de trabajo
+  CHANGELOG.md            historial de versiones
+  README.md
+```
+
+### Modulos
+
+| Archivo | Responsabilidad |
+|---|---|
+| `src/main.cpp` | Pantalla ST7701, tactil GT911, LVGL, setup/loop |
+| `src/ui.cpp` | Pestanas, visor, pantalla WiFi, iconos |
+| `src/net_weather.cpp` | Open-Meteo + geocoding |
+| `src/net_crypto.cpp` | CoinGecko |
+| `src/images.cpp` | LittleFS, JPEGDEC/PNGdec/AnimatedGIF, canvas LVGL |
+| `src/webui.cpp` | Servidor HTTP, API, subida de imagenes |
+| `src/wifi_manager.cpp` | AP+STA, teclado, credenciales |
+| `src/app_config.cpp` | `/config.json` en LittleFS |
+| `src/util.cpp` | Formatos, acentos, tiempo, tamano |
+
+## Compilar y flashear
+
+Requisitos: **PlatformIO Core** (o la extension de VS Code) y conexion a Internet la primera vez para descargar LVGL.
+
+```bash
+cd MiPanel
+pio run
+pio run -t upload
+```
+
+- Placa: `esp32-s3-devkitc-1`.
+- Flash: 16 MB, modo QIO 80 MHz.
+- PSRAM: OPI (`qio_opi`).
+- Particiones: `partitions.csv`.
+- LVGL 8.3.9 se descarga via `lib_deps`; el resto de librerias estan en `lib/`.
+- `include/lv_conf.h` se usa con `LV_CONF_INCLUDE_SIMPLE` y `-Iinclude`.
+
+> El proyecto esta pensado para PlatformIO. Para Arduino IDE habria que anadir las librerias locales, `lv_conf.h` y la tabla de particiones manualmente.
+
+## Primer arranque / WiFi
+
+1. La placa crea el AP **`MiPanel-XXXX`** con clave **`12345678`**.
+2. Conectate y abre **http://192.168.4.1**.
+3. En la web, seccion **WiFi**, escribe SSID y contrasena y pulsa **Conectar y guardar**.
+4. Tambien puedes usar el **teclado tactil**: engranaje (arriba a la derecha) > Configurar WiFi.
+
+La placa mantiene el AP de configuracion y se conecta a la red guardada (AP+STA). Si la red falla, deja el AP estable y no entra en bucle de escaneo.
+
+## Panel web
+
+- **Estado**: IP, AP, heap, PSRAM, LittleFS, imagenes y uptime.
+- **WiFi**: conectar/guardar u olvidar red.
+- **Clima**: buscar ciudad (geocoding) y guardar latitud/longitud.
+- **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP).
+- **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
+
+La web no tiene autenticacion: usala solo en tu red local.
+
+## Imagenes
+
+- Formatos: `.jpg`, `.jpeg`, `.png`, `.gif`.
+- Se guardan en `/images` de LittleFS (~11 MB).
+- Recomendado 480x480. Las JPEG grandes se reducen; PNG/GIF se centran y recortan.
+- Los GIF se componen frame a frame (transparencia y disposal) y se vuelcan al panel sincronizados con VSYNC.
+- Visor: anterior / play-pausa / siguiente / atras.
+- Las imagenes estaticas avanzan solas cada `slideSec` segundos (por defecto 6).
+- **Subida**: el archivo se recibe en PSRAM (hasta 4 MB) y solo al final se escribe en LittleFS. Durante esa escritura la retroiluminacion se apaga ~0,5 s para evitar tearing. Es un parpadeo breve y deliberado.
+
+## API
+
+| Metodo | Ruta | Descripcion |
+|---|---|---|
+| GET | `/api/status` | estado, clima y cripto actuales |
+| GET/POST | `/api/config` | leer/guardar configuracion |
+| GET | `/api/geocode?city=...` | buscar coordenadas |
+| GET | `/api/files` | listar imagenes |
+| POST | `/upload` | subir imagen (multipart, campo `file`) |
+| POST | `/api/delete?name=...` | borrar imagen |
+| GET | `/api/show?name=...` | abrir imagen en el visor |
+| GET | `/api/close` | cerrar visor |
+| GET | `/api/next` / `/api/prev` | siguiente / anterior imagen |
+| GET | `/api/tab?n=0..2` | cambiar pestana |
+| GET | `/api/screenshot` | guardar captura en `/screenshot.bmp` |
+| GET | `/screenshot.bmp` | descargar la captura |
+| GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |
+| GET | `/api/debug` | informacion de depuracion |
+| POST | `/api/wifi` | `{"ssid":"...","pass":"..."}` o `{"forget":true}` |
+| POST | `/api/reboot` | reiniciar |
+
+## Configuracion
+
+Valores por defecto en `include/config.h`:
+
+- Ciudad: Madrid (lat 40.4165, lon -3.70256).
+- Monedas: `bitcoin,ethereum,solana`, divisa `eur`.
+- Clima cada 10 min, cripto cada 120 s, slideshow cada 6 s.
+
+La configuracion real se guarda en `/config.json` y se edita desde la web.
+
+## Notas tecnicas
+
+- El panel RGB usa **un unico framebuffer en PSRAM**. Los GIF se vuelcan directamente al panel entre las barras del visor y sincronizados con el callback de frame del LCD para evitar tearing.
+- La escritura en flash bloquea PSRAM; por eso las subidas se guardan primero en PSRAM y la flash se escribe con la retroiluminacion apagada.
+- `Arduino_GFX` esta parcheado en `lib/` con `setFrameDoneCallback()` para la sincronizacion VSYNC.
+- La UI usa texto ASCII en pantalla: las fuentes Montserrat incluidas solo traen ASCII + simbolos.
+- No hay OTA (app factory unica).
+- Limite de subida: 4 MB por archivo.
+
+## Git
+
+- `main`: versiones estables.
+- `dev`: integracion.
+- `feat/<scope>`, `fix/<scope>`, `docs/<scope>`, `refactor/<scope>`, `chore/<scope>`: cambios.
+- Commits con **Conventional Commits**.
+- Detalles en [CONTRIBUTING.md](CONTRIBUTING.md) y [CHANGELOG.md](CHANGELOG.md).
+
+## Librerias de terceros
+
+- [LVGL](https://lvgl.io) 8.3.9 (MIT).
+- [Arduino_GFX](https://github.com/moononournation/Arduino_GFX) 1.2.9 (MIT), con parche local.
+- [ArduinoJson](https://arduinojson.org) 6.17.2 (MIT).
+- [JPEGDEC](https://github.com/bitbank2/JPEGDEC), [PNGdec](https://github.com/bitbank2/PNGdec), [AnimatedGIF](https://github.com/bitbank2/AnimatedGIF) (Apache-2.0).
+- Driver `Touch_GT911` del fabricante.
