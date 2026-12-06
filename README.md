@@ -8,7 +8,8 @@ Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima,
 - **WiFi** configurable por teclado tactil y por web.
 - **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
 - **OTA dual app0/app1** con subida de firmware `.bin` desde la web. Sin recovery WiFi: si falla, recuperacion por USB-C.
-- **UI LVGL 8.3** con pestanas CLIMA / CRIPTO / IMAGENES.
+- **UI LVGL 8.3** con dock inferior: Clima / Cripto / Imagenes / Ajustes.
+- **Panel web Aurora** con navegacion por secciones, tema claro/oscuro y OTA.
 
 ## Capturas
 
@@ -40,6 +41,7 @@ MiPanel/
   partitions.csv          OTA dual 3 MB + 3 MB + LittleFS ~10 MB
   include/                cabeceras del proyecto + lv_conf.h
   src/                    main.cpp y modulos .cpp
+  src/webui_html.h        panel web Aurora (HTML/CSS/JS embebido)
   lib/                    librerias locales (Arduino_GFX parcheado, decoders, etc.)
   docs/
     ARCHITECTURE.md       diseno interno y flujo de datos
@@ -59,7 +61,8 @@ MiPanel/
 | `src/net_weather.cpp` | Open-Meteo + geocoding |
 | `src/net_crypto.cpp` | CoinGecko |
 | `src/images.cpp` | LittleFS, JPEGDEC/PNGdec/AnimatedGIF, canvas LVGL |
-| `src/webui.cpp` | Servidor HTTP, API, subida de imagenes |
+| `src/webui.cpp` | Servidor HTTP, API, OTA y subida de imagenes |
+| `src/webui_html.h` | Panel web Aurora (HTML/CSS/JS embebido) |
 | `src/wifi_manager.cpp` | AP+STA, teclado, credenciales |
 | `src/app_config.cpp` | `/config.json` en LittleFS |
 | `src/util.cpp` | Formatos, acentos, tiempo, tamano |
@@ -94,12 +97,14 @@ La placa mantiene el AP de configuracion y se conecta a la red guardada (AP+STA)
 
 ## Panel web
 
-- **Estado**: IP, AP, heap, PSRAM, LittleFS, imagenes y uptime.
-- **WiFi**: conectar/guardar u olvidar red.
+Diseno **Aurora** con sidebar en escritorio, navegacion superior en pantallas estrechas y tema claro/oscuro.
+
+- **Dashboard**: resumen de clima, BTC, imagenes y estado del panel.
 - **Clima**: buscar ciudad (geocoding) y guardar latitud/longitud.
 - **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP).
 - **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
 - **Firmware OTA**: ver version, particion activa, slot siguiente y subir un `.bin`.
+- **Ajustes**: WiFi, estado del sistema y reinicio.
 
 La web no tiene autenticacion: usala solo en tu red local y no expongas el puerto 80 a Internet. La subida OTA tampoco esta autenticada.
 
@@ -140,7 +145,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/show?name=...` | abrir imagen en el visor |
 | GET | `/api/close` | cerrar visor |
 | GET | `/api/next` / `/api/prev` | siguiente / anterior imagen |
-| GET | `/api/tab?n=0..2` | cambiar pestana |
+| GET | `/api/tab?n=0..3` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes) |
 | GET | `/api/screenshot` | guardar captura en `/screenshot.bmp` |
 | GET | `/screenshot.bmp` | descargar la captura |
 | GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |

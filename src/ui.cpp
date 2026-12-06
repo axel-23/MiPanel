@@ -1,6 +1,7 @@
 #include "ui.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <ESP.h>
 #include <ctime>
 #include "config.h"
 #include "app_config.h"
@@ -26,7 +27,18 @@ static const uint32_t C_BLUE   = 0x60A5FA;
 static lv_obj_t* scrMain = nullptr;
 static lv_obj_t* scrViewer = nullptr;
 static lv_obj_t* scrWifi = nullptr;
-static lv_obj_t* mainTabview = nullptr;
+
+static lv_obj_t* pageWeather = nullptr;
+static lv_obj_t* pageCrypto = nullptr;
+static lv_obj_t* pageImages = nullptr;
+static lv_obj_t* pageSettings = nullptr;
+static lv_obj_t* dockBtn[4] = {nullptr};
+static lv_obj_t* dockIcon[4] = {nullptr};
+static lv_obj_t* dockText[4] = {nullptr};
+static lv_obj_t* settingsWifi = nullptr;
+static lv_obj_t* settingsIp = nullptr;
+static lv_obj_t* settingsVersion = nullptr;
+static int       s_curTab = 0;
 
 static lv_obj_t* timeLabel = nullptr;
 static lv_obj_t* cityBar = nullptr;
@@ -281,7 +293,7 @@ static void cbWifiClose(lv_event_t*) {
   if (scrMain) lv_scr_load_anim(scrMain, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0, false);
 }
 
-static void cbSettings(lv_event_t*) { uiShowWifi(); }
+static void cbSettings(lv_event_t*) { uiShowTab(3); }
 
 /* ---------------- build weather tab ---------------- */
 static void buildWeatherTab(lv_obj_t* tab) {
@@ -307,23 +319,23 @@ static void buildWeatherTab(lv_obj_t* tab) {
   mkLabel(w, "VIENTO", &lv_font_montserrat_14, C_MUTED, 10, 5, 196, 18);
   wxWind = mkLabel(w, "--", &lv_font_montserrat_18, C_TEXT, 10, 24, 196, 26);
 
-  mkLabel(tab, "Proximos 3 dias", &lv_font_montserrat_16, C_MUTED, 16, 224, 448, 20);
+  mkLabel(tab, "Proximos 3 dias", &lv_font_montserrat_16, C_MUTED, 16, 214, 448, 20);
 
   for (int i = 0; i < 3; i++) {
     int x = 16 + i * 156;
-    lv_obj_t* card = mkPanel(tab, x, 248, 136, 128, C_PANEL, 12);
-    wxDayName[i] = mkLabel(card, "--", &lv_font_montserrat_16, C_TEXT, 8, 4, 120, 20);
+    lv_obj_t* card = mkPanel(tab, x, 236, 136, 112, C_PANEL, 12);
+    wxDayName[i] = mkLabel(card, "--", &lv_font_montserrat_16, C_TEXT, 8, 3, 120, 20);
     wxDayIcon[i] = lv_obj_create(card);
-    lv_obj_set_pos(wxDayIcon[i], 44, 24);
-    lv_obj_set_size(wxDayIcon[i], 48, 48);
+    lv_obj_set_pos(wxDayIcon[i], 48, 18);
+    lv_obj_set_size(wxDayIcon[i], 40, 40);
     lv_obj_set_style_bg_opa(wxDayIcon[i], LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(wxDayIcon[i], 0, 0);
     lv_obj_set_style_pad_all(wxDayIcon[i], 0, 0);
     lv_obj_clear_flag(wxDayIcon[i], LV_OBJ_FLAG_SCROLLABLE);
-    wxDayTemp[i] = mkLabel(card, "--/--", &lv_font_montserrat_18, C_TEXT, 8, 74, 120, 24, LV_TEXT_ALIGN_CENTER);
-    wxDayDesc[i] = mkLabel(card, "", &lv_font_montserrat_14, C_MUTED, 4, 100, 128, 18, LV_TEXT_ALIGN_CENTER);
+    wxDayTemp[i] = mkLabel(card, "--/--", &lv_font_montserrat_18, C_TEXT, 8, 58, 120, 24, LV_TEXT_ALIGN_CENTER);
+    wxDayDesc[i] = mkLabel(card, "", &lv_font_montserrat_14, C_MUTED, 4, 82, 128, 18, LV_TEXT_ALIGN_CENTER);
   }
-  wxUpdated = mkLabel(tab, "", &lv_font_montserrat_14, C_MUTED, 16, 382, 448, 18, LV_TEXT_ALIGN_RIGHT);
+  wxUpdated = mkLabel(tab, "", &lv_font_montserrat_14, C_MUTED, 16, 356, 448, 18, LV_TEXT_ALIGN_RIGHT);
 }
 
 /* ---------------- build crypto tab ---------------- */
@@ -340,7 +352,7 @@ static void buildCryptoTab(lv_obj_t* tab) {
 
   coinBox = lv_obj_create(tab);
   lv_obj_set_pos(coinBox, 12, 62);
-  lv_obj_set_size(coinBox, 456, 330);
+  lv_obj_set_size(coinBox, 456, 308);
   lv_obj_set_style_bg_opa(coinBox, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(coinBox, 0, 0);
   lv_obj_set_style_pad_all(coinBox, 0, 0);
@@ -361,8 +373,8 @@ static void buildImagesTab(lv_obj_t* tab) {
   mkLabel(tab, "Sube archivos por la web", &lv_font_montserrat_14, C_MUTED, 310, 68, 154, 26);
 
   imgList = lv_obj_create(tab);
-  lv_obj_set_pos(imgList, 16, 112);
-  lv_obj_set_size(imgList, 448, 238);
+  lv_obj_set_pos(imgList, 16, 108);
+  lv_obj_set_size(imgList, 448, 226);
   lv_obj_set_style_bg_opa(imgList, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(imgList, 0, 0);
   lv_obj_set_style_pad_all(imgList, 0, 0);
@@ -373,7 +385,97 @@ static void buildImagesTab(lv_obj_t* tab) {
   lv_obj_set_scrollbar_mode(imgList, LV_SCROLLBAR_MODE_AUTO);
 
   mkLabel(tab, "Formatos: JPG, JPEG, PNG y GIF. Recomendado 480x480.",
-          &lv_font_montserrat_14, C_MUTED, 16, 360, 448, 36);
+          &lv_font_montserrat_14, C_MUTED, 16, 342, 448, 32);
+}
+
+/* ---------------- settings page ---------------- */
+static void cbWifiSettings(lv_event_t*) { uiShowWifi(); }
+static void cbReboot(lv_event_t*) {
+  uiToast("Reiniciando...");
+  delay(400);
+  ESP.restart();
+}
+
+static void buildSettingsPage(lv_obj_t* page) {
+  styleTab(page);
+  mkLabel(page, "Ajustes", &lv_font_montserrat_20, C_TEXT, 16, 8, 300, 26);
+
+  lv_obj_t* wifi = mkPanel(page, 16, 44, 448, 78, C_PANEL, 14);
+  mkLabel(wifi, "WiFi", &lv_font_montserrat_16, C_TEXT, 12, 8, 200, 20);
+  settingsWifi = mkLabel(wifi, "--", &lv_font_montserrat_14, C_MUTED, 12, 32, 290, 20);
+  mkButton(wifi, "Configurar", 320, 20, 116, 36, cbWifiSettings, nullptr);
+
+  lv_obj_t* sys = mkPanel(page, 16, 134, 448, 112, C_PANEL, 14);
+  mkLabel(sys, "Sistema", &lv_font_montserrat_16, C_TEXT, 12, 8, 200, 20);
+  settingsIp = mkLabel(sys, "IP --", &lv_font_montserrat_14, C_MUTED, 12, 36, 424, 20);
+  settingsVersion = mkLabel(sys, "Firmware --", &lv_font_montserrat_14, C_MUTED, 12, 60, 424, 20);
+  mkLabel(sys, "Pantalla 480x480 - ST7701", &lv_font_montserrat_14, C_MUTED, 12, 84, 424, 20);
+
+  lv_obj_t* act = mkPanel(page, 16, 258, 448, 96, C_PANEL, 14);
+  mkLabel(act, "Acciones", &lv_font_montserrat_16, C_TEXT, 12, 8, 200, 20);
+  mkButton(act, "Teclado WiFi", 12, 38, 200, 38, cbWifiSettings, nullptr);
+  mkButton(act, "Reiniciar", 236, 38, 200, 38, cbReboot, nullptr);
+
+  mkLabel(page, "MiPanel 4.0 - LVGL 8.3 - ESP32-S3", &lv_font_montserrat_14,
+          C_MUTED, 16, 360, 448, 18, LV_TEXT_ALIGN_CENTER);
+}
+
+/* ---------------- bottom dock ---------------- */
+static void cbDock(lv_event_t* e) {
+  uiShowTab((int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void dockSetActive(int n) {
+  for (int i = 0; i < 4; i++) {
+    if (!dockBtn[i]) continue;
+    bool on = (i == n);
+    lv_obj_set_style_bg_opa(dockBtn[i], on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_bg_color(dockBtn[i], lv_color_hex(C_ACCENT), 0);
+    uint32_t fg = on ? 0x04222A : C_MUTED;
+    if (dockIcon[i]) lv_obj_set_style_text_color(dockIcon[i], lv_color_hex(fg), 0);
+    if (dockText[i]) lv_obj_set_style_text_color(dockText[i], lv_color_hex(fg), 0);
+  }
+}
+
+static void buildDock() {
+  lv_obj_t* dock = mkPanel(scrMain, 12, 420, 456, 52, C_PANEL, 16);
+  lv_obj_set_style_bg_opa(dock, LV_OPA_90, 0);
+  const char* icons[4] = {LV_SYMBOL_TINT, "$", LV_SYMBOL_IMAGE, LV_SYMBOL_SETTINGS};
+  const char* labels[4] = {"Clima", "Cripto", "Imagenes", "Ajustes"};
+  for (int i = 0; i < 4; i++) {
+    lv_obj_t* b = lv_btn_create(dock);
+    dockBtn[i] = b;
+    lv_obj_set_pos(b, 4 + i * 112, 4);
+    lv_obj_set_size(b, 108, 44);
+    lv_obj_set_style_radius(b, 12, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(b, 0, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_pad_all(b, 0, 0);
+    dockIcon[i] = lv_label_create(b);
+    lv_label_set_text(dockIcon[i], icons[i]);
+    lv_obj_set_style_text_font(dockIcon[i], &lv_font_montserrat_14, 0);
+    lv_obj_align(dockIcon[i], LV_ALIGN_TOP_MID, 0, 3);
+    dockText[i] = lv_label_create(b);
+    lv_label_set_text(dockText[i], labels[i]);
+    lv_obj_set_style_text_font(dockText[i], &lv_font_montserrat_12, 0);
+    lv_obj_align(dockText[i], LV_ALIGN_BOTTOM_MID, 0, -3);
+    lv_obj_add_event_cb(b, cbDock, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+  }
+  dockSetActive(0);
+}
+
+static void updateSettings() {
+  if (!settingsWifi) return;
+  String ssid = wifiSavedSsid();
+  if (g_wifi.connected) {
+    lv_label_set_text_fmt(settingsWifi, "%s  %d dBm", ssid.c_str(), g_wifi.rssi);
+  } else {
+    lv_label_set_text(settingsWifi, ssid.length() ? (ssid + " (sin conexion)").c_str() : "Sin WiFi configurada");
+  }
+  String ip = g_wifi.connected ? g_wifi.ip : String("--");
+  lv_label_set_text_fmt(settingsIp, "IP %s  -  AP %s", ip.c_str(), wifiApSsid().c_str());
+  lv_label_set_text(settingsVersion, "Firmware v" MP_VERSION "  -  OTA dual");
 }
 
 /* ---------------- build main screen ---------------- */
@@ -390,36 +492,36 @@ static void buildMainScreen() {
   wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_14, C_MUTED, 330, 6, 104, 22, LV_TEXT_ALIGN_RIGHT);
   mkButton(bar, LV_SYMBOL_SETTINGS, 438, 2, 38, 30, cbSettings, nullptr);
 
-  lv_obj_t* tv = lv_tabview_create(scrMain, LV_DIR_TOP, 44);
-  mainTabview = tv;
-  lv_obj_set_pos(tv, 0, 34);
-  lv_obj_set_size(tv, 480, 446);
-  lv_obj_set_style_bg_color(tv, lv_color_hex(C_BG), 0);
-  lv_obj_set_style_bg_opa(tv, LV_OPA_COVER, 0);
-  lv_obj_set_style_border_width(tv, 0, 0);
-  lv_obj_set_style_pad_all(tv, 0, 0);
+  lv_obj_t* content = lv_obj_create(scrMain);
+  lv_obj_set_pos(content, 0, 34);
+  lv_obj_set_size(content, 480, 380);
+  lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(content, 0, 0);
+  lv_obj_set_style_pad_all(content, 0, 0);
+  lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
 
-  lv_obj_t* btns = lv_tabview_get_tab_btns(tv);
-  lv_obj_set_style_bg_color(btns, lv_color_hex(C_PANEL), 0);
-  lv_obj_set_style_bg_opa(btns, LV_OPA_COVER, 0);
-  lv_obj_set_style_text_color(btns, lv_color_hex(C_MUTED), 0);
-  lv_obj_set_style_text_color(btns, lv_color_hex(C_MUTED), LV_PART_ITEMS);
-  lv_obj_set_style_text_font(btns, &lv_font_montserrat_16, 0);
-  lv_obj_set_style_text_font(btns, &lv_font_montserrat_16, LV_PART_ITEMS);
-  lv_obj_set_style_border_width(btns, 0, 0);
-  lv_obj_set_style_bg_color(btns, lv_color_hex(C_BG), LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_text_color(btns, lv_color_hex(C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_border_width(btns, 2, LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_border_side(btns, LV_BORDER_SIDE_BOTTOM, LV_PART_ITEMS | LV_STATE_CHECKED);
-  lv_obj_set_style_border_color(btns, lv_color_hex(C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
+  pageWeather = lv_obj_create(content);
+  pageCrypto = lv_obj_create(content);
+  pageImages = lv_obj_create(content);
+  pageSettings = lv_obj_create(content);
+  lv_obj_t* pages[4] = {pageWeather, pageCrypto, pageImages, pageSettings};
+  for (int i = 0; i < 4; i++) {
+    lv_obj_set_pos(pages[i], 0, 0);
+    lv_obj_set_size(pages[i], 480, 380);
+    lv_obj_set_style_bg_opa(pages[i], LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(pages[i], 0, 0);
+    lv_obj_set_style_pad_all(pages[i], 0, 0);
+    lv_obj_clear_flag(pages[i], LV_OBJ_FLAG_SCROLLABLE);
+  }
 
-  lv_obj_t* tabW = lv_tabview_add_tab(tv, "CLIMA");
-  lv_obj_t* tabC = lv_tabview_add_tab(tv, "CRIPTO");
-  lv_obj_t* tabI = lv_tabview_add_tab(tv, "IMAGENES");
-  buildWeatherTab(tabW);
-  buildCryptoTab(tabC);
-  buildImagesTab(tabI);
-  lv_tabview_set_act(tv, 0, LV_ANIM_OFF);
+  buildWeatherTab(pageWeather);
+  buildCryptoTab(pageCrypto);
+  buildImagesTab(pageImages);
+  buildSettingsPage(pageSettings);
+  lv_obj_add_flag(pageCrypto, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(pageImages, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(pageSettings, LV_OBJ_FLAG_HIDDEN);
+  buildDock();
 }
 
 /* ---------------- build viewer ---------------- */
@@ -789,13 +891,21 @@ void uiShowWifi() {
 }
 
 void uiShowTab(int n) {
-  if (!mainTabview) return;
+  if (!scrMain) return;
   imagesSetActive(false);
   imagesClose();
-  if (scrMain) lv_scr_load(scrMain);
+  lv_scr_load(scrMain);
   if (n < 0) n = 0;
-  if (n > 2) n = 2;
-  lv_tabview_set_act(mainTabview, n, LV_ANIM_OFF);
+  if (n > 3) n = 3;
+  s_curTab = n;
+  lv_obj_t* pages[4] = {pageWeather, pageCrypto, pageImages, pageSettings};
+  for (int i = 0; i < 4; i++) {
+    if (!pages[i]) continue;
+    if (i == n) lv_obj_clear_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  dockSetActive(n);
+  if (n == 3) updateSettings();
 }
 
 void uiToast(const char* msg) {
@@ -826,6 +936,7 @@ void uiBegin() {
   updateWeather();
   updateCrypto();
   updateClock();
+  updateSettings();
 }
 
 String uiDebugInfo() {
@@ -875,6 +986,12 @@ void uiLoop() {
         if (l) lv_label_set_text(l, imagesIsPlaying() ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
       }
     }
+  }
+
+  static uint32_t lastSettings = 0;
+  if (s_curTab == 3 && millis() - lastSettings >= 2000) {
+    lastSettings = millis();
+    updateSettings();
   }
 
   if (g_weatherDirty) { g_weatherDirty = false; updateWeather(); }

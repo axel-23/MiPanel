@@ -4,6 +4,20 @@ Todos los cambios relevantes de MiPanel se documentan aqui.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/)
 y versionado [SemVer](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Added
+
+- Panel web Aurora con sidebar, dashboard, tema claro/oscuro y navegacion por secciones.
+- Nueva UI de pantalla con dock inferior: Clima / Cripto / Imagenes / Ajustes.
+- Pantalla de Ajustes con WiFi, estado del sistema, version y reinicio.
+
+### Changed
+
+- El panel web se separa en `src/webui_html.h` (HTML/CSS/JS embebido) en lugar del string monolitico en `webui.cpp`.
+- La navegacion de la pantalla pasa de tabview superior a dock inferior.
+- Paginas de clima/cripto/imagenes reajustadas al area con dock.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

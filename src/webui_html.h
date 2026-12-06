@@ -1,0 +1,428 @@
+#pragma once
+
+static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MiPanel 4.0</title>
+<style>
+:root{--bg:#070b12;--bg2:#0b1220;--panel:rgba(16,24,38,.78);--panel2:#101826;--line:rgba(148,163,184,.14);--line2:rgba(148,163,184,.26);--text:#e8eef7;--muted:#94a3b8;--muted2:#64748b;--accent:#22d3ee;--accent2:#38bdf8;--green:#34d399;--red:#fb7185;--amber:#fbbf24;--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+[data-theme="light"]{--bg:#eef4fb;--bg2:#e3edf8;--panel:rgba(255,255,255,.86);--panel2:#fff;--line:rgba(15,23,42,.09);--line2:rgba(15,23,42,.18);--text:#0f172a;--muted:#5b6b82;--muted2:#7c8ca3;--accent:#0891b2;--accent2:#0284c7;--green:#059669;--red:#e11d48;--amber:#d97706}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px}
+.aurora{position:fixed;inset:0;z-index:-1;background:radial-gradient(40% 45% at 8% 0%,rgba(34,211,238,.14),transparent 70%),radial-gradient(35% 45% at 92% 4%,rgba(251,191,36,.08),transparent 70%),linear-gradient(180deg,var(--bg),var(--bg2))}
+a{color:inherit;text-decoration:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+.sidebar{position:sticky;top:0;height:100vh;padding:20px 14px;border-right:1px solid var(--line);background:rgba(7,11,18,.45);backdrop-filter:blur(18px);display:flex;flex-direction:column;gap:18px}
+[data-theme="light"] .sidebar{background:rgba(255,255,255,.55)}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 6px}
+.brand-mark{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#04222a;font-weight:800;font-size:19px;box-shadow:0 10px 24px rgba(34,211,238,.28)}
+.brand strong{display:block;font-size:15px}.brand small{display:block;color:var(--muted);font-size:10px;margin-top:1px}
+.nav{display:flex;flex-direction:column;gap:5px}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;text-align:left;transition:.18s}
+.nav-item:hover{color:var(--text);background:rgba(148,163,184,.07)}
+.nav-item.active{color:var(--text);background:linear-gradient(90deg,rgba(34,211,238,.14),rgba(34,211,238,.03));border-color:rgba(34,211,238,.22);box-shadow:inset 3px 0 0 var(--accent)}
+.nav-item.active .ic{color:var(--accent)}
+.sidebar-foot{margin-top:auto}
+.device-card{padding:13px;border-radius:15px;border:1px solid var(--line);background:var(--panel);box-shadow:0 14px 34px rgba(0,0,0,.12)}
+.device-card .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.13);margin-right:6px}
+.device-card b{font-size:11px}.device-card small{display:block;color:var(--muted);font-size:9.5px;margin-top:3px}
+.device-card .meter{margin-top:8px}
+.main{min-width:0;padding:22px clamp(16px,3vw,34px) 38px}
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
+.eyebrow{display:block;margin:0;color:var(--accent);font-size:9px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+h1{margin:3px 0 0;font-size:26px;letter-spacing:-.04em}
+.top-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:99px;border:1px solid var(--line);background:rgba(148,163,184,.06);color:var(--muted);font-size:10px;font-weight:600;white-space:nowrap}
+.pill.on{color:var(--green);border-color:rgba(52,211,153,.25)}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.icon-btn{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:rgba(148,163,184,.05);color:var(--muted);display:grid;place-items:center}
+.icon-btn:hover{color:var(--text);border-color:var(--line2)}
+.page{display:none}.page.active{display:block;animation:pageIn .25s ease both}
+@keyframes pageIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.card{border:1px solid var(--line);border-radius:17px;background:var(--panel);box-shadow:0 18px 50px rgba(0,0,0,.10);backdrop-filter:blur(14px);padding:16px;margin-bottom:14px}
+[data-theme="light"] .card{box-shadow:0 16px 40px rgba(15,23,42,.06)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.card h2{margin:2px 0 0;font-size:15px;letter-spacing:-.02em}
+.tag{display:block;color:var(--accent);font-size:9px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+.badge{display:inline-flex;padding:4px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-size:9.5px;font-weight:700;white-space:nowrap}
+.badge.ok{color:var(--green);border-color:rgba(52,211,153,.25)}
+.badge.warn{color:var(--amber);border-color:rgba(251,191,36,.28)}
+.hero{display:flex;align-items:stretch;justify-content:space-between;gap:18px;padding:22px;border-radius:20px;border:1px solid var(--line);background:radial-gradient(70% 120% at 0% 0%,rgba(34,211,238,.16),transparent 60%),radial-gradient(60% 100% at 100% 100%,rgba(251,191,36,.10),transparent 65%),var(--panel);margin-bottom:14px;overflow:hidden}
+.hero h2{margin:6px 0 8px;font-size:31px;line-height:1.05;letter-spacing:-.05em}
+.grad{background:linear-gradient(90deg,var(--accent),var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{margin:0;max-width:620px;color:var(--muted);font-size:12.5px;line-height:1.55}
+.hero-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.hero-meta{display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;color:var(--muted);font-size:10.5px}
+.hero-meta b{color:var(--text);font-size:15px;font-variant-numeric:tabular-nums;margin-right:3px}
+.hero-online{align-self:flex-start;display:flex;flex-direction:column;align-items:flex-end;gap:4px;color:var(--green);font-size:10px;white-space:nowrap}
+.hero-online small{color:var(--muted);font-size:9.5px}
+.quick-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.quick{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(148,163,184,.035);color:var(--muted);font-size:10.5px;text-align:left}
+.quick:hover{border-color:var(--line2);color:var(--text)}
+.quick .ic{color:var(--accent)}
+.two-col{display:grid;grid-template-columns:1.1fr .9fr;gap:14px;align-items:start}
+.field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:110px}
+label{color:var(--muted);font-size:10.5px;font-weight:600}
+input,select,textarea{width:100%;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font-size:12px;outline:none}
+input:focus,select:focus{border-color:rgba(34,211,238,.55);box-shadow:0 0 0 3px rgba(34,211,238,.10)}
+select{padding-right:26px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>*{flex:1;min-width:120px}
+.row .btn{flex:0 0 auto;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:rgba(148,163,184,.06);color:var(--text);font-size:11.5px;font-weight:650;transition:.18s}
+.btn:hover{border-color:var(--line2);transform:translateY(-1px)}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#04222a;box-shadow:0 10px 24px rgba(34,211,238,.20)}
+.btn.danger{color:var(--red);border-color:rgba(251,113,133,.24);background:rgba(251,113,133,.06)}
+.status{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px}
+.status b{color:var(--muted);font-weight:500}
+.status span{color:var(--text);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.muted{color:var(--muted);font-size:11px;line-height:1.55}
+.msg{min-height:15px;margin-top:7px;font-size:11px;color:var(--muted)}
+.msg.ok{color:var(--green)}.msg.err{color:var(--red)}
+.bar{height:7px;border-radius:99px;background:rgba(148,163,184,.14);overflow:hidden;margin-top:9px}
+.bar i{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .2s}
+.files{margin-top:9px;max-height:260px;overflow:auto;border-top:1px solid var(--line)}
+.file{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
+.file span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file button{height:28px;padding:0 8px;font-size:10px}
+.hint{color:var(--muted);font-size:10.5px;line-height:1.5;margin-top:9px}
+.fw-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;align-items:start}
+.fw-side{display:flex;flex-direction:column;gap:14px}
+.steps{display:flex;flex-direction:column;gap:7px;margin:10px 0}
+.steps div{display:flex;align-items:flex-start;gap:8px}
+.steps b{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(34,211,238,.1);color:var(--accent);font-size:9px;flex:0 0 auto;margin-top:1px}
+.steps span{color:var(--muted);font-size:10.5px;line-height:1.45}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;background:rgba(148,163,184,.1);padding:1px 5px;border-radius:5px}
+.mini{font-size:9.5px;color:var(--muted)}
+@media(max-width:1000px){.hero{flex-direction:column}.quick-grid{grid-template-columns:repeat(2,1fr)}.fw-grid,.two-col{grid-template-columns:1fr}}
+@media(max-width:900px){.app{grid-template-columns:1fr}.sidebar{position:static;height:auto;padding:13px 16px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;align-items:center;gap:12px;overflow-x:auto}.brand{flex:0 0 auto}.nav{flex-direction:row;flex:1;gap:2px;overflow-x:auto;padding-bottom:2px}.nav-item{width:auto;padding:8px 8px;gap:6px;font-size:11.5px;white-space:nowrap}.nav-item.active{box-shadow:inset 0 -2px 0 var(--accent)}.sidebar-foot{display:none}.main{padding:18px 16px 34px}.topbar{flex-direction:column;align-items:flex-start}.top-actions{width:100%;justify-content:flex-start}}
+@media(max-width:640px){.top-actions .pill{display:none}.quick-grid,.status{grid-template-columns:1fr}.row{flex-direction:column;align-items:stretch}.row .btn{width:100%}.hero h2{font-size:26px}.nav-item span{display:none}.nav-item{padding:9px}}
+</style>
+</head>
+<body>
+<div class="aurora"></div>
+<div class="app">
+<aside class="sidebar">
+  <a class="brand" href="/"><span class="brand-mark">M</span><span><strong>MiPanel</strong><small>Aurora UI &middot; 1.1</small></span></a>
+  <nav class="nav" aria-label="Secciones">
+    <button class="nav-item active" data-page="dashboard"><svg class="ic"><use href="#i-grid"></use></svg><span>Dashboard</span></button>
+    <button class="nav-item" data-page="clima"><svg class="ic"><use href="#i-cloud"></use></svg><span>Clima</span></button>
+    <button class="nav-item" data-page="cripto"><svg class="ic"><use href="#i-coin"></use></svg><span>Cripto</span></button>
+    <button class="nav-item" data-page="imagenes"><svg class="ic"><use href="#i-image"></use></svg><span>Imagenes</span></button>
+    <button class="nav-item" data-page="firmware"><svg class="ic"><use href="#i-chip"></use></svg><span>Firmware</span></button>
+    <button class="nav-item" data-page="ajustes"><svg class="ic"><use href="#i-settings"></use></svg><span>Ajustes</span></button>
+  </nav>
+  <div class="sidebar-foot">
+    <div class="device-card">
+      <span class="dot"></span><b>Panel en linea</b>
+      <small id="sideIp">--</small>
+      <small id="sideWifi">WiFi: --</small>
+      <div class="bar"><i id="sideStorageBar" style="width:0"></i></div>
+      <small id="sideStorage">--</small>
+    </div>
+  </div>
+</aside>
+<main class="main">
+  <header class="topbar">
+    <div><p class="eyebrow" id="pageEyebrow">Panel de control</p><h1 id="pageTitle">Dashboard</h1></div>
+    <div class="top-actions">
+      <span class="pill" id="bWifi"><span class="dot"></span> WiFi: --</span>
+      <span class="pill" id="bWx">Clima: --</span>
+      <span class="pill" id="bCoin">Cripto: --</span>
+      <span class="pill" id="bIp">--</span>
+      <button class="icon-btn" id="themeBtn" aria-label="Cambiar tema" title="Cambiar tema"><svg class="ic"><use href="#i-moon"></use></svg></button>
+      <button class="btn danger" onclick="reboot()"><svg class="ic"><use href="#i-power"></use></svg> Reiniciar</button>
+    </div>
+  </header>
+
+  <section class="page active" id="page-dashboard">
+    <div class="hero">
+      <div>
+        <span class="tag">Vista general</span>
+        <h2>Todo lo importante,<br><span class="grad">en una sola mirada.</span></h2>
+        <p>Clima, mercado y galeria sincronizados con el panel. La placa sigue accesible desde la red local.</p>
+        <div class="hero-actions">
+          <button class="btn primary" data-goto="clima"><svg class="ic"><use href="#i-cloud"></use></svg> Revisar clima</button>
+          <button class="btn" data-goto="imagenes"><svg class="ic"><use href="#i-upload"></use></svg> Subir imagen</button>
+        </div>
+        <div class="hero-meta"><span><b id="heroTemp">--</b> Clima</span><span><b id="heroBtc">--</b> BTC</span><span><b id="heroImgs">0</b> imagenes</span></div>
+      </div>
+      <div class="hero-online"><span class="pill on"><span class="dot"></span> En linea</span><small id="heroIp">--</small></div>
+    </div>
+    <section class="card">
+      <div class="card-head"><div><span class="tag">ESP32-S3</span><h2>Estado del panel</h2></div><span class="badge ok">Conectado</span></div>
+      <div class="status">
+        <b>IP</b><span id="stIp">--</span>
+        <b>AP</b><span id="stAp">--</span>
+        <b>WiFi</b><span id="stWifi">--</span>
+        <b>Heap</b><span id="stHeap">--</span>
+        <b>PSRAM</b><span id="stPsram">--</span>
+        <b>Almacenamiento</b><span id="stStore">--</span>
+        <b>Imagenes</b><span id="stImgs">--</span>
+        <b>Uptime</b><span id="stUp">--</span>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" onclick="loadStatus()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar</button>
+        <button class="btn" onclick="shot()"><svg class="ic"><use href="#i-camera"></use></svg> Captura del panel</button>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><span class="tag">Accesos</span><h2>Ir a</h2></div></div>
+      <div class="quick-grid">
+        <button class="quick" data-goto="clima"><svg class="ic"><use href="#i-cloud"></use></svg><b>Clima</b><span>Ciudad y prevision</span></button>
+        <button class="quick" data-goto="cripto"><svg class="ic"><use href="#i-coin"></use></svg><b>Cripto</b><span>Monedas y divisa</span></button>
+        <button class="quick" data-goto="imagenes"><svg class="ic"><use href="#i-image"></use></svg><b>Imagenes</b><span>Galeria LittleFS</span></button>
+        <button class="quick" data-goto="firmware"><svg class="ic"><use href="#i-chip"></use></svg><b>Firmware</b><span>OTA y rescate USB</span></button>
+        <button class="quick" data-goto="ajustes"><svg class="ic"><use href="#i-settings"></use></svg><b>Ajustes</b><span>WiFi y sistema</span></button>
+      </div>
+    </section>
+  </section>
+
+  <section class="page" id="page-clima">
+    <section class="card">
+      <div class="card-head"><div><span class="tag">Open-Meteo</span><h2>Clima y prevision</h2></div><span class="badge ok">Sin API key</span></div>
+      <label>Ciudad</label><input id="cCity" placeholder="Madrid">
+      <div class="row" style="margin-top:10px"><div class="field"><label>Latitud</label><input id="cLat" type="number" step="0.0001"></div><div class="field"><label>Longitud</label><input id="cLon" type="number" step="0.0001"></div></div>
+      <div class="row" style="margin-top:10px"><div class="field"><label>Actualizar cada (min)</label><input id="cMin" type="number" min="2" max="60"></div><button class="btn" onclick="geocode()"><svg class="ic"><use href="#i-search"></use></svg> Buscar</button><button class="btn primary" onclick="saveWeather()"><svg class="ic"><use href="#i-check"></use></svg> Guardar clima</button></div>
+      <div class="msg" id="cMsg"></div>
+      <div class="hint">Fuente: Open-Meteo. Zona horaria automatica.</div>
+    </section>
+  </section>
+
+  <section class="page" id="page-cripto">
+    <section class="card">
+      <div class="card-head"><div><span class="tag">CoinGecko</span><h2>Criptomonedas</h2></div><span class="badge ok">Mercado</span></div>
+      <label>IDs de CoinGecko (separados por coma)</label><input id="xCoins" placeholder="bitcoin,ethereum,solana">
+      <datalist id="coinList"><option value="bitcoin"><option value="ethereum"><option value="solana"><option value="binancecoin"><option value="ripple"><option value="dogecoin"><option value="cardano"><option value="polkadot"><option value="litecoin"><option value="tron"><option value="chainlink"><option value="avalanche-2"><option value="toncoin"><option value="shiba-inu"></datalist>
+      <div class="row" style="margin-top:10px">
+        <div class="field"><label>Divisa</label><select id="xCur"><option value="eur">EUR (euro)</option><option value="usd">USD (dolar)</option><option value="gbp">GBP (libra)</option></select></div>
+        <div class="field"><label>Cada (segundos)</label><input id="xSec" type="number" min="30" max="600"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn primary" onclick="saveCrypto()"><svg class="ic"><use href="#i-check"></use></svg> Guardar cripto</button></div>
+      <div class="msg" id="xMsg"></div>
+      <div class="hint">Fuente: CoinGecko. Ejemplos: bitcoin, ethereum, solana, dogecoin, ripple.</div>
+    </section>
+  </section>
+
+  <section class="page" id="page-imagenes">
+    <section class="card">
+      <div class="card-head"><div><span class="tag">LittleFS</span><h2>Imagenes</h2></div><span class="badge">JPG / PNG / GIF</span></div>
+      <label>Archivos (max. 6 MB)</label>
+      <input id="files" type="file" accept=".jpg,.jpeg,.png,.gif" multiple>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" onclick="uploadFiles()"><svg class="ic"><use href="#i-upload"></use></svg> Subir imagenes</button>
+        <button class="btn" onclick="loadFiles()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar lista</button>
+      </div>
+      <div class="bar"><i id="upBar"></i></div>
+      <div class="msg" id="upMsg"></div>
+      <div class="files" id="fileList"></div>
+      <div class="hint">Recomendado 480x480. Las animaciones GIF se reproducen en el visor del panel.</div>
+    </section>
+  </section>
+
+  <section class="page" id="page-firmware">
+    <div class="fw-grid">
+      <section class="card">
+        <div class="card-head"><div><span class="tag">Actualizacion OTA</span><h2>Subir firmware</h2></div><span class="badge">OTA &middot; app0/app1</span></div>
+        <div class="status">
+          <b>Version</b><span id="fwVer">--</span>
+          <b>Particion</b><span id="fwPart">--</span>
+          <b>Slot OTA</b><span id="fwSlot">--</span>
+          <b>Tamano max</b><span id="fwMax">--</span>
+        </div>
+        <label style="margin-top:12px">Archivo .bin</label>
+        <input id="fwFile" type="file" accept=".bin">
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" onclick="uploadFirmware()"><svg class="ic"><use href="#i-upload"></use></svg> Instalar firmware</button>
+          <button class="btn" onclick="loadFirmware()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar estado</button>
+        </div>
+        <div class="bar"><i id="fwBar"></i></div>
+        <div class="msg" id="fwMsg"></div>
+        <div class="hint">OTA dual app0/app1. No cortes la alimentacion. Si falla, recupera por USB-C con BOOT + RST. No hay recovery WiFi.</div>
+      </section>
+      <div class="fw-side">
+        <section class="card">
+          <div class="card-head"><div><span class="tag">Rescate</span><h2>Recuperacion por USB</h2></div><span class="badge">Sin recovery WiFi</span></div>
+          <p class="muted">Si el OTA deja la placa sin arranque, se recupera por USB-C con el bootloader ROM.</p>
+          <div class="steps">
+            <div><b>1</b><span>Conecta USB-C y abre el puerto serie.</span></div>
+            <div><b>2</b><span>Manten BOOT y pulsa RST para entrar en modo descarga.</span></div>
+            <div><b>3</b><span>Flashea <code>firmware.bin</code> con PlatformIO o esptool.</span></div>
+          </div>
+          <p class="hint">Necesario si el OTA queda corrupto o la placa no arranca.</p>
+        </section>
+        <section class="card">
+          <div class="card-head"><div><span class="tag">Decision</span><h2>Sin rollback</h2></div><span class="badge warn">Espacio</span></div>
+          <p class="muted">Para reservar mas espacio a las imagenes no se guarda una version anterior. Si una actualizacion falla, la recuperacion es por USB.</p>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="page-ajustes">
+    <div class="two-col">
+      <section class="card">
+        <div class="card-head"><div><span class="tag">Red</span><h2>WiFi</h2></div><span class="badge ok">Conectado</span></div>
+        <label>Red (SSID)</label><input id="wSsid" placeholder="Nombre de la red">
+        <label>Contrasena</label><input id="wPass" type="password" placeholder="Contrasena">
+        <div class="row" style="margin-top:12px">
+          <button class="btn primary" onclick="connectWifi()"><svg class="ic"><use href="#i-wifi"></use></svg> Conectar y guardar</button>
+          <button class="btn" onclick="forgetWifi()">Olvidar red</button>
+        </div>
+        <div class="msg" id="wMsg"></div>
+        <div class="hint">Tambien puedes usar el teclado tactil del panel. <button class="btn" style="height:26px;padding:0 8px;font-size:10px;margin-left:4px" onclick="openWifiScreen()">Abrir teclado</button></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><span class="tag">Sistema</span><h2>Panel</h2></div><span class="badge">v1.1.0</span></div>
+        <div class="status">
+          <b>IP</b><span id="stIp2">--</span>
+          <b>AP</b><span id="stAp2">--</span>
+          <b>Web</b><span id="stWeb">--</span>
+          <b>Firmware</b><span id="stVer">--</span>
+          <b>Hardware</b><span>ESP32-S3 16 MB</span>
+          <b>Pantalla</b><span>ST7701 480x480</span>
+        </div>
+        <div class="row" style="margin-top:12px"><button class="btn" onclick="loadStatus()">Actualizar</button><button class="btn danger" onclick="reboot()">Reiniciar</button></div>
+        <div class="hint">La web no tiene autenticacion. Usala solo en tu red local.</div>
+      </section>
+    </div>
+  </section>
+</main>
+</div>
+
+<svg class="sprite" aria-hidden="true">
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M18 12h2M17 5.6l-1.4 1.4"/><circle cx="12" cy="10" r="3.2"/><path d="M8.5 19a3.5 3.5 0 0 1-.4-7 5 5 0 0 1 9.6 1.2A3.5 3.5 0 0 1 17 19H8.5Z"/></symbol>
+<symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.5 9.5h3.2a2 2 0 1 1 0 4H9.5m0 0h3.8a2 2 0 1 1 0 4H9.5M12 6v2m0 9v2"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+<symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M7.5 6.5a7 7 0 1 0 9 0"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 8.5a15 15 0 0 1 19 0M5.5 12a10 10 0 0 1 13 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></symbol>
+</svg>
+
+<script>
+const $ = id => document.getElementById(id);
+const setMsg = (id,txt,ok) => { const e=$(id); if(!e) return; e.textContent=txt; e.className='msg '+(ok?'ok':'err'); };
+async function api(url, opts){ const r=await fetch(url,opts); if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }
+const pageMeta={dashboard:['Panel de control','Dashboard'],clima:['Datos meteorologicos','Clima'],cripto:['Mercado en vivo','Cripto'],imagenes:['Contenido en flash','Imagenes'],firmware:['Mantenimiento','Firmware'],ajustes:['Configuracion','Ajustes']};
+function showPage(page){
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
+  const m=pageMeta[page]||pageMeta.dashboard; $('pageEyebrow').textContent=m[0]; $('pageTitle').textContent=m[1];
+  if(page==='firmware') loadFirmware();
+}
+document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
+const root=document.documentElement;
+try{ const t=localStorage.getItem('mipanel-theme'); if(t) root.dataset.theme=t; }catch(e){}
+function syncTheme(){ const dark=root.dataset.theme!=='light'; const b=$('themeBtn'); if(b) b.innerHTML='<svg class="ic"><use href="#'+(dark?'i-sun':'i-moon')+'"></use></svg>'; }
+function toggleTheme(){ root.dataset.theme=root.dataset.theme==='light'?'dark':'light'; try{localStorage.setItem('mipanel-theme',root.dataset.theme);}catch(e){} syncTheme(); }
+$('themeBtn').addEventListener('click',toggleTheme); syncTheme();
+
+async function loadStatus(){
+  try{
+    const s=await api('/api/status');
+    const ip=s.wifi&&s.wifi.connected?s.wifi.ip:(s.ap||'--');
+    $('stIp').textContent=ip; $('stAp').textContent=s.ap||'--';
+    $('stWifi').textContent=s.wifi&&s.wifi.connected?(s.wifi.ssid+' ('+s.wifi.rssi+' dBm)'):'sin conectar';
+    $('stHeap').textContent=((s.heap||0)/1024).toFixed(0)+' KB';
+    $('stPsram').textContent=((s.psram||0)/1024).toFixed(0)+' KB';
+    const store=((s.storage.used||0)/1048576).toFixed(1)+' / '+((s.storage.total||0)/1048576).toFixed(1)+' MB';
+    $('stStore').textContent=store; $('stImgs').textContent=s.images||0; $('stUp').textContent=s.uptime||'--';
+    $('bIp').textContent=ip; $('bWifi').innerHTML='<span class="dot"></span> WiFi: '+(s.wifi&&s.wifi.connected?'OK':'AP');
+    $('bWifi').className='pill '+(s.wifi&&s.wifi.connected?'on':'');
+    $('bWx').textContent='Clima: '+(s.weather?'OK':(s.weather_error?'error':'--')); $('bWx').className='pill '+(s.weather?'on':'');
+    $('bCoin').textContent='Cripto: '+(s.crypto?'OK':(s.crypto_error?'error':'--')); $('bCoin').className='pill '+(s.crypto?'on':'');
+    $('sideIp').textContent=ip; $('sideWifi').textContent=s.wifi&&s.wifi.connected?(s.wifi.ssid+' '+(s.wifi.rssi||0)+' dBm'):'AP '+ (s.ap||'');
+    $('sideStorage').textContent=store;
+    const pct=s.storage&&s.storage.total?Math.min(100,(s.storage.used*100/s.storage.total)):0; $('sideStorageBar').style.width=pct+'%';
+    const w=s.weather_now; $('heroTemp').textContent=(w&&w.temp!=null?Math.round(w.temp):'--')+'°';
+    const c=s.coins_now&&s.coins_now.length?s.coins_now[0]:null; $('heroBtc').textContent=c?Math.round(c.price).toLocaleString('es-ES'):'--';
+    $('heroImgs').textContent=s.images||0; $('heroIp').textContent=ip;
+    $('stIp2').textContent=ip; $('stAp2').textContent=s.ap||'--'; $('stWeb').textContent='http://'+ip; $('stVer').textContent=s.version||'--';
+  }catch(e){ console.log(e); }
+}
+async function loadConfig(){
+  try{
+    const c=await api('/api/config');
+    $('cCity').value=c.city||''; $('cLat').value=c.lat; $('cLon').value=c.lon; $('cMin').value=c.weatherMin;
+    $('xCoins').value=c.coins||''; $('xCur').value=c.currency||'eur'; $('xSec').value=c.cryptoSec;
+    if(c.wifiSsid) $('wSsid').value=c.wifiSsid;
+  }catch(e){ console.log(e); }
+}
+async function postConfig(){
+  const body={city:$('cCity').value.trim(),lat:parseFloat($('cLat').value),lon:parseFloat($('cLon').value),coins:$('xCoins').value.trim(),currency:$('xCur').value,weatherMin:parseInt($('cMin').value||'10'),cryptoSec:parseInt($('xSec').value||'120'),slideSec:6};
+  const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error');
+}
+async function saveWeather(){ try{ await postConfig(); setMsg('cMsg','Clima guardado. Actualizando...',true); loadStatus(); }catch(e){ setMsg('cMsg',String(e),false); } }
+async function saveCrypto(){ try{ await postConfig(); setMsg('xMsg','Cripto guardado. Actualizando...',true); loadStatus(); }catch(e){ setMsg('xMsg',String(e),false); } }
+async function geocode(){
+  const city=$('cCity').value.trim(); if(!city) return; setMsg('cMsg','Buscando...',true);
+  try{ const j=await api('/api/geocode?city='+encodeURIComponent(city)); if(!j.ok) throw new Error('Ciudad no encontrada');
+    $('cCity').value=j.name; $('cLat').value=j.lat.toFixed(4); $('cLon').value=j.lon.toFixed(4);
+    setMsg('cMsg',j.name+', '+(j.country||'')+'  ('+j.lat.toFixed(2)+', '+j.lon.toFixed(2)+')',true);
+  }catch(e){ setMsg('cMsg',String(e),false); }
+}
+async function connectWifi(){
+  const ssid=$('wSsid').value.trim(); const pass=$('wPass').value; if(!ssid) return; setMsg('wMsg','Conectando a '+ssid+'...',true);
+  try{ const r=await fetch('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid,pass})}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error'); setMsg('wMsg','Guardado. Si no conecta, revisa la clave.',true); loadStatus(); }
+  catch(e){ setMsg('wMsg',String(e),false); }
+}
+async function forgetWifi(){ await fetch('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({forget:true})}); setMsg('wMsg','Red olvidada.',true); }
+function shot(){ window.open('/screenshot.bmp?_='+Date.now(),'_blank'); }
+async function openWifiScreen(){ setMsg('wMsg','Abriendo teclado en el panel...',true); try{ await fetch('/api/wifiscreen'); setMsg('wMsg','Teclado abierto en el panel.',true); }catch(e){ setMsg('wMsg',String(e),false); } }
+async function loadFiles(){
+  try{ const j=await api('/api/files'); const box=$('fileList'); box.innerHTML='';
+    if(!j.files.length){ box.innerHTML='<div class="muted" style="padding:10px 0">Sin imagenes.</div>'; return; }
+    for(const f of j.files){ const d=document.createElement('div'); d.className='file'; const s=document.createElement('span'); s.textContent=f.name+'  ('+(f.size/1024).toFixed(1)+' KB)';
+      const v=document.createElement('button'); v.className='btn'; v.textContent='Ver'; v.onclick=()=>showFile(f.name);
+      const b=document.createElement('button'); b.className='btn danger'; b.textContent='Borrar'; b.onclick=()=>deleteFile(f.name);
+      d.appendChild(s); d.appendChild(v); d.appendChild(b); box.appendChild(d); }
+  }catch(e){ console.log(e); }
+}
+async function showFile(name){ try{ const j=await api('/api/show?name='+encodeURIComponent(name)); if(!j.ok) setMsg('upMsg','Error al mostrar: '+(j.error||'desconocido'),false); else setMsg('upMsg','Mostrando '+j.name,true); loadStatus(); }catch(e){ setMsg('upMsg',String(e),false); } }
+async function deleteFile(name){ if(!confirm('Borrar '+name+'?')) return; await fetch('/api/delete?name='+encodeURIComponent(name),{method:'POST'}); loadFiles(); loadStatus(); }
+async function uploadFiles(){
+  const input=$('files'); const files=Array.from(input.files||[]); if(!files.length){ setMsg('upMsg','Selecciona al menos una imagen.',false); return; }
+  const bar=$('upBar'); bar.style.width='0'; setMsg('upMsg','Subiendo 0/'+files.length,true);
+  for(let i=0;i<files.length;i++){ const fd=new FormData(); fd.append('file',files[i],files[i].name);
+    try{ const r=await fetch('/upload',{method:'POST',body:fd}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error subiendo '+files[i].name); }
+    catch(e){ setMsg('upMsg',String(e),false); return; }
+    bar.style.width=Math.round((i+1)*100/files.length)+'%'; setMsg('upMsg','Subiendo '+(i+1)+'/'+files.length,true); }
+  input.value=''; setMsg('upMsg','Subida completada.',true); loadFiles(); loadStatus();
+}
+async function loadFirmware(){ try{ const f=await api('/api/firmware'); $('fwVer').textContent=f.version||'--'; $('fwPart').textContent=f.running||'--'; $('fwSlot').textContent=f.next||'--'; $('fwMax').textContent=f.ota_size?(f.ota_size/1048576).toFixed(1)+' MB':'--'; }catch(e){ console.log(e); } }
+function uploadFirmware(){
+  const input=$('fwFile'); const file=input.files&&input.files[0];
+  if(!file){ setMsg('fwMsg','Selecciona un firmware .bin.',false); return; }
+  if(!/\.bin$/i.test(file.name)){ setMsg('fwMsg','El archivo debe ser .bin.',false); return; }
+  if(file.size>3*1024*1024){ setMsg('fwMsg','El firmware supera 3 MB.',false); return; }
+  if(!confirm('Instalar '+file.name+'?\n\nLa placa se reiniciara. No cortes la alimentacion.')) return;
+  const bar=$('fwBar'); bar.style.width='0'; setMsg('fwMsg','Subiendo firmware...',true);
+  const xhr=new XMLHttpRequest(); xhr.open('POST','/firmware');
+  xhr.upload.onprogress=e=>{ if(!e.lengthComputable) return; const p=Math.round(e.loaded*100/e.total); bar.style.width=p+'%'; setMsg('fwMsg','Subiendo '+p+'%',true); };
+  xhr.onload=()=>{ try{ const j=JSON.parse(xhr.responseText||'{}'); if(j.ok){ bar.style.width='100%'; setMsg('fwMsg','Instalado. Reiniciando...',true); } else setMsg('fwMsg',j.error||('Error HTTP '+xhr.status),false); }catch(e){ setMsg('fwMsg','Respuesta invalida',false); } };
+  xhr.onerror=()=>setMsg('fwMsg','Error de red durante la subida.',false);
+  const fd=new FormData(); fd.append('firmware',file,file.name); xhr.send(fd);
+}
+async function reboot(){ if(!confirm('Reiniciar el panel?')) return; await fetch('/api/reboot',{method:'POST'}); }
+loadConfig(); loadStatus(); loadFiles(); loadFirmware();
+setInterval(loadStatus,5000);
+</script>
+</body>
+</html>)HTML";

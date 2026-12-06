@@ -25,7 +25,7 @@ GIF RAW ──► canvas PSRAM ──► blit directo VSYNC ──► framebuffe
 4. `displayBegin()`: ST7701, GT911, LVGL, tema y callback VSYNC.
 5. `wifiBegin()`: AP+STA, credenciales y mDNS.
 6. `weatherBegin()` / `cryptoBegin()`: tareas FreeRTOS de red.
-7. `uiBegin()`: crea pantallas, pestanas y visor.
+7. `uiBegin()`: crea pantallas, dock inferior, paginas y visor.
 8. `webuiBegin()`: registra rutas HTTP.
 
 El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler()`.
@@ -33,11 +33,12 @@ El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler(
 ## Modulos
 
 - `main.cpp`: inicializacion de hardware, LVGL, callback de frame del panel y blit directo.
-- `ui.*`: pantallas, pestanas, visor, teclado WiFi, iconos y actualizaciones.
+- `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/Ajustes), visor, teclado WiFi e iconos.
 - `net_weather.*`: Open-Meteo, geocoding y mapeo de codigos WMO.
 - `net_crypto.*`: CoinGecko simple price y tabla de simbolos.
 - `images.*`: escaneo de LittleFS, JPEG/PNG/GIF, canvas LVGL y composicion GIF.
-- `webui.*`: config, estado, geocode, upload, delete, show, screenshot y WiFi.
+- `webui.*`: servidor HTTP, config, estado, geocode, upload, delete, show, screenshot, WiFi y OTA.
+- `webui_html.h`: panel web Aurora embebido (HTML/CSS/JS).
 - `wifi_manager.*`: AP+STA, credenciales, escaneo y fallback al driver.
 - `app_config.*`: modelo de configuracion y persistencia JSON.
 - `util.*`: formato de dinero/fecha/bytes, acentos y saneado de nombres.
