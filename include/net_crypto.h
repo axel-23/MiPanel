@@ -18,6 +18,7 @@ struct CoinHistory {
   bool   valid = false;
   bool   loading = false;
   bool   error = false;
+  String errorText;
   int    count = 0;
   float  points[HIST_POINTS];
   float  min = 0;
@@ -32,6 +33,7 @@ extern int      g_coinCount;
 extern bool     g_cryptoValid;
 extern bool     g_cryptoError;
 extern uint32_t g_cryptoUpdated;
+extern uint32_t g_cryptoSeq;
 extern volatile bool g_cryptoDirty;
 extern volatile bool g_cryptoForce;
 extern SemaphoreHandle_t g_cryptoMutex;

@@ -12,6 +12,7 @@ int      g_coinCount = 0;
 bool     g_cryptoValid = false;
 bool     g_cryptoError = false;
 uint32_t g_cryptoUpdated = 0;
+uint32_t g_cryptoSeq = 0;
 volatile bool g_cryptoDirty = false;
 volatile bool g_cryptoForce = false;
 SemaphoreHandle_t g_cryptoMutex = nullptr;
@@ -177,6 +178,7 @@ bool cryptoFetchNow() {
   g_cryptoValid = true;
   g_cryptoError = false;
   g_cryptoUpdated = std::time(nullptr);
+  g_cryptoSeq++;
   cryptoUnlock();
   g_cryptoDirty = true;
   s_lastFetch = millis();
@@ -191,12 +193,15 @@ bool cryptoHistoryRequest(const String& id, int range) {
   g_history.valid = false;
   g_history.loading = true;
   g_history.error = false;
+  g_history.errorText = "";
   g_history.count = 0;
   cryptoUnlock();
   s_histId = id;
   s_histRange = range;
   s_histPending = true;
   g_historyDirty = true;
+  Serial.printf("[CRIPTO] historia req %s rango %d heap=%u\n", id.c_str(), range,
+                (unsigned)ESP.getFreeHeap());
   return true;
 }
 
@@ -215,6 +220,9 @@ static bool cryptoFetchHistory(const String& id, int range) {
 
   String url = "https://api.coingecko.com/api/v3/coins/" + id +
                "/market_chart?vs_currency=" + currency + "&days=" + String(days);
+  Serial.printf("[CRIPTO] historia fetch %s heap=%u psram=%u\n", url.c_str(),
+                (unsigned)ESP.getFreeHeap(),
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
@@ -224,6 +232,7 @@ static bool cryptoFetchHistory(const String& id, int range) {
     cryptoLock();
     g_history.loading = false;
     g_history.error = true;
+    g_history.errorText = "http.begin";
     cryptoUnlock();
     g_historyDirty = true;
     return false;
@@ -238,10 +247,15 @@ static bool cryptoFetchHistory(const String& id, int range) {
     cryptoLock();
     g_history.loading = false;
     g_history.error = true;
+    g_history.errorText = String("HTTP ") + code;
     cryptoUnlock();
     g_historyDirty = true;
     return false;
   }
+  String payload = http.getString();
+  http.end();
+  Serial.printf("[CRIPTO] historia payload=%u heap=%u\n", (unsigned)payload.length(),
+                (unsigned)ESP.getFreeHeap());
   DynamicJsonDocument filter(256);
   filter["prices"] = true;
   struct PsramAllocator {
@@ -249,14 +263,14 @@ static bool cryptoFetchHistory(const String& id, int range) {
     void deallocate(void* p) { free(p); }
     void* reallocate(void* p, size_t size) { return heap_caps_realloc(p, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
   };
-  BasicJsonDocument<PsramAllocator> doc(24576);
-  DeserializationError err = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
-  http.end();
+  BasicJsonDocument<PsramAllocator> doc(65536);
+  DeserializationError err = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
   if (err) {
     Serial.printf("[CRIPTO] historia JSON: %s\n", err.c_str());
     cryptoLock();
     g_history.loading = false;
     g_history.error = true;
+    g_history.errorText = String("JSON ") + err.c_str();
     cryptoUnlock();
     g_historyDirty = true;
     return false;
@@ -264,9 +278,14 @@ static bool cryptoFetchHistory(const String& id, int range) {
   JsonArray prices = doc["prices"].as<JsonArray>();
   int total = prices.size();
   if (total < 2) {
+    String keys;
+    JsonObject root = doc.as<JsonObject>();
+    for (JsonPair kv : root) { keys += kv.key().c_str(); keys += ","; }
+    Serial.printf("[CRIPTO] historia sin precios: keys=%s\n", keys.c_str());
     cryptoLock();
     g_history.loading = false;
     g_history.error = true;
+    g_history.errorText = String("Sin datos (") + keys + ")";
     cryptoUnlock();
     g_historyDirty = true;
     return false;
@@ -279,6 +298,7 @@ static bool cryptoFetchHistory(const String& id, int range) {
   h.valid = true;
   h.loading = false;
   h.error = false;
+  h.errorText = "";
   h.min = 1e30f;
   h.max = -1e30f;
   for (int i = 0; i < h.count; i++) {

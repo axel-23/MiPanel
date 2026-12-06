@@ -88,6 +88,12 @@ select{padding-right:26px}
 .bar{height:7px;border-radius:99px;background:rgba(148,163,184,.14);overflow:hidden;margin-top:9px}
 .bar i{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .2s}
 .files{margin-top:9px;max-height:260px;overflow:auto;border-top:1px solid var(--line)}
+.coin-now{display:flex;flex-direction:column;gap:6px}
+.coin-now-row{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(148,163,184,.035)}
+.coin-now-row .sym{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:rgba(34,211,238,.10);color:var(--accent);font-size:10px;font-weight:800}
+.coin-now-row .nm{flex:1;min-width:0}.coin-now-row .nm b{display:block;font-size:11.5px}.coin-now-row .nm span{display:block;color:var(--muted);font-size:9.5px}
+.coin-now-row .price{text-align:right;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.coin-now-row .chg{width:64px;text-align:right;font-size:10.5px;font-weight:700}
 .file{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
 .file span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file button{height:28px;padding:0 8px;font-size:10px}
@@ -207,6 +213,10 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       <div class="row" style="margin-top:10px"><button class="btn primary" onclick="saveCrypto()"><svg class="ic"><use href="#i-check"></use></svg> Guardar cripto</button></div>
       <div class="msg" id="xMsg"></div>
       <div class="hint">Fuente: CoinGecko. Ejemplos: bitcoin, ethereum, solana, dogecoin, ripple.</div>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><span class="tag">CoinGecko</span><h2>Mercado actual</h2></div><span class="badge" id="coinLive">--</span></div>
+      <div class="coin-now" id="cryptoNow"></div>
     </section>
   </section>
 
@@ -331,6 +341,9 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
 <script>
 const $ = id => document.getElementById(id);
 const setMsg = (id,txt,ok) => { const e=$(id); if(!e) return; e.textContent=txt; e.className='msg '+(ok?'ok':'err'); };
+let cfg = {};
+let cryptoSavePending=false, cryptoSaveAt=0, cryptoSaveSeq=0, lastCryptoSeq=0;
+function fmtPrice(v){ const d=v>=10000?0:2; return new Intl.NumberFormat('en-US',{maximumFractionDigits:d,minimumFractionDigits:d}).format(v); }
 async function api(url, opts){ const r=await fetch(url,opts); if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }
 const pageMeta={dashboard:['Panel de control','Dashboard'],clima:['Datos meteorologicos','Clima'],cripto:['Mercado en vivo','Cripto'],imagenes:['Contenido en flash','Imagenes'],firmware:['Mantenimiento','Firmware'],ajustes:['Configuracion','Ajustes']};
 function showPage(page){
@@ -361,6 +374,16 @@ async function loadStatus(){
     $('bWifi').className='pill '+(s.wifi&&s.wifi.connected?'on':'');
     $('bWx').textContent='Clima: '+(s.weather?'OK':(s.weather_error?'error':'--')); $('bWx').className='pill '+(s.weather?'on':'');
     $('bCoin').textContent='Cripto: '+(s.crypto?'OK':(s.crypto_error?'error':'--')); $('bCoin').className='pill '+(s.crypto?'on':'');
+    const list=s.coins_now||[]; const cur=(cfg.currency||'eur').toUpperCase();
+    $('coinLive').textContent=s.crypto_error?'Reintentando':(s.crypto?'En vivo':'--');
+    $('coinLive').className='badge '+(s.crypto_error?'warn':(s.crypto?'ok':''));
+    $('cryptoNow').innerHTML=list.length?list.map(c=>`<div class="coin-now-row"><span class="sym">${c.symbol}</span><span class="nm"><b>${c.symbol}</b><span>${cur}</span></span><span class="price">${cur} ${fmtPrice(c.price)}</span><span class="chg ${c.change>=0?'ok':'err'}">${c.change>=0?'+':''}${c.change.toFixed(2)}%</span></div>`).join(''):'<div class="muted">Sin datos de mercado.</div>';
+    if(s.crypto_seq!==undefined) lastCryptoSeq=s.crypto_seq;
+    if(cryptoSavePending){
+      if(s.crypto_error){ setMsg('xMsg','Guardado, pero CoinGecko no responde. Se reintentara.',false); cryptoSavePending=false; }
+      else if(s.crypto_seq!==undefined && s.crypto_seq!==cryptoSaveSeq){ setMsg('xMsg','Cripto actualizado: '+list.length+' moneda(s).',true); cryptoSavePending=false; }
+      else if(Date.now()-cryptoSaveAt>15000){ setMsg('xMsg','Guardado. La placa reintentara la actualizacion.',false); cryptoSavePending=false; }
+    }
     $('sideIp').textContent=ip; $('sideWifi').textContent=s.wifi&&s.wifi.connected?(s.wifi.ssid+' '+(s.wifi.rssi||0)+' dBm'):'AP '+ (s.ap||'');
     $('sideStorage').textContent=store;
     const pct=s.storage&&s.storage.total?Math.min(100,(s.storage.used*100/s.storage.total)):0; $('sideStorageBar').style.width=pct+'%';
@@ -373,6 +396,7 @@ async function loadStatus(){
 async function loadConfig(){
   try{
     const c=await api('/api/config');
+    cfg=c;
     $('cCity').value=c.city||''; $('cLat').value=c.lat; $('cLon').value=c.lon; $('cMin').value=c.weatherMin;
     $('xCoins').value=c.coins||''; $('xCur').value=c.currency||'eur'; $('xSec').value=c.cryptoSec;
     $('screenRot').value=String(c.screenSec!=null?c.screenSec:30);
@@ -386,7 +410,14 @@ async function postConfig(){
   const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error');
 }
 async function saveWeather(){ try{ await postConfig(); setMsg('cMsg','Clima guardado. Actualizando...',true); loadStatus(); }catch(e){ setMsg('cMsg',String(e),false); } }
-async function saveCrypto(){ try{ await postConfig(); setMsg('xMsg','Cripto guardado. Actualizando...',true); loadStatus(); }catch(e){ setMsg('xMsg',String(e),false); } }
+async function saveCrypto(){
+  try{
+    await postConfig();
+    cryptoSavePending=true; cryptoSaveAt=Date.now(); cryptoSaveSeq=lastCryptoSeq;
+    setMsg('xMsg','Guardado. Actualizando precios...',true);
+    loadStatus(); setTimeout(loadStatus,2500); setTimeout(loadStatus,6000);
+  }catch(e){ setMsg('xMsg',String(e),false); }
+}
 async function saveRotation(){ try{ await postConfig(); setMsg('rotMsg','Rotacion guardada.',true); }catch(e){ setMsg('rotMsg',String(e),false); } }
 async function geocode(){
   const city=$('cCity').value.trim(); if(!city) return; setMsg('cMsg','Buscando...',true);

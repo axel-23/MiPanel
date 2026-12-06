@@ -102,7 +102,7 @@ Diseno **Aurora** con sidebar en escritorio, navegacion superior en pantallas es
 
 - **Dashboard**: resumen de clima, BTC, imagenes y estado del panel.
 - **Clima**: buscar ciudad (geocoding) y guardar latitud/longitud.
-- **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP).
+- **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP), mercado actual y confirmacion de actualizacion.
 - **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
 - **Firmware OTA**: ver version, particion activa, slot siguiente y subir un `.bin`.
 - **Ajustes**: WiFi, rotacion de pantallas/imagenes, estado del sistema y reinicio.

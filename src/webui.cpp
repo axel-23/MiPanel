@@ -165,6 +165,18 @@ static void handleStatus() {
   }
   doc["crypto"] = g_cryptoValid;
   doc["crypto_error"] = g_cryptoError;
+  doc["crypto_updated"] = g_cryptoUpdated;
+  doc["crypto_seq"] = g_cryptoSeq;
+  {
+    CoinHistory h;
+    cryptoHistoryGet(h);
+    doc["history_valid"] = h.valid;
+    doc["history_loading"] = h.loading;
+    doc["history_error"] = h.error;
+    doc["history_error_text"] = h.errorText;
+    doc["history_count"] = h.count;
+    doc["history_range"] = h.range;
+  }
   {
     JsonArray ca = doc.createNestedArray("coins_now");
     cryptoLock();

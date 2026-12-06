@@ -17,6 +17,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Configuracion `screenSec` y `slideSec` persistida y editable desde pantalla y web.
 - Cripto con grafica para una sola moneda, rangos 24H/7D/30D/1A y cache de historico.
 - Descarga de historico CoinGecko en tarea de red con parser en PSRAM y downsample a 32 puntos.
+- La web muestra el mercado actual y confirma la actualizacion de cripto (o el reintento).
+- Corregido el historico: payload de ~30 KB requeria un pool mayor; se usa `getString()` y documento PSRAM de 64 KB.
 
 ### Changed
 
