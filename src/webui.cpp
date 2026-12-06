@@ -21,9 +21,16 @@
 static WebServer server(80);
 static String s_uploadName;
 static bool s_uploadOk = false;
+static String s_uploadError;
+static String s_lastUploadName;
+static size_t s_lastUploadSize = 0;
+static String s_lastUploadError;
 static uint8_t* s_upBuf = nullptr;
 static size_t s_upLen = 0;
 static size_t s_upCap = 0;
+static uint8_t s_writeChunk[4096];
+
+#define MAX_UPLOAD_BYTES (6u * 1024u * 1024u)
 
 static void upFree() {
   if (s_upBuf) { free(s_upBuf); s_upBuf = nullptr; }
@@ -33,7 +40,7 @@ static void upFree() {
 
 static bool upReserve(size_t need) {
   if (need <= s_upCap) return true;
-  if (need > 4 * 1024 * 1024) return false;
+  if (need > MAX_UPLOAD_BYTES) return false;
   size_t cap = (need + 262143) & ~((size_t)262143);
   uint8_t* p = (uint8_t*)heap_caps_realloc(s_upBuf, cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!p) return false;
@@ -179,7 +186,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:12px 0 30px}
     <div class="bar"><i id="upBar"></i></div>
     <div class="msg" id="upMsg"></div>
     <div class="files" id="fileList"></div>
-    <div class="muted" style="margin-top:8px">Formatos: JPG, JPEG, PNG y GIF. Recomendado 480x480 (se centra y recorta si es mayor). Animaciones GIF se reproducen en el visor.</div>
+    <div class="muted" style="margin-top:8px">Formatos: JPG, JPEG, PNG y GIF. Maximo 6 MB. Recomendado 480x480 (se centra y recorta si es mayor). Animaciones GIF se reproducen en el visor.</div>
   </section>
 
   <section class="card">
@@ -443,6 +450,10 @@ static void handleStatus() {
   st["total"] = LittleFS.totalBytes();
   st["used"] = LittleFS.usedBytes();
   doc["images"] = imagesCount();
+  doc["last_upload"] = s_lastUploadName;
+  doc["last_upload_size"] = s_lastUploadSize;
+  doc["last_upload_error"] = s_lastUploadError;
+  doc["upload_psram"] = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   {
     File sf = LittleFS.open("/screenshot.bmp", "r");
     doc["shot_size"] = sf ? (uint32_t)sf.size() : 0;
@@ -506,10 +517,13 @@ static void handleUploadDone() {
   bool ok = s_uploadOk;
   s_uploadOk = false;
   if (!ok) {
+    String err = s_uploadError.length() ? s_uploadError : "Archivo no valido o sin memoria";
+    s_lastUploadError = err;
     upFree();
-    sendJson(400, "{\"ok\":false,\"error\":\"Archivo no valido o sin memoria\"}");
+    sendJson(400, "{\"ok\":false,\"error\":\"" + err + "\"}");
     return;
   }
+  s_lastUploadError = "";
   imagesRescan();
   uiImagesChanged();
   if (uiViewerActive() && imagesCount() > 0) {
@@ -524,24 +538,57 @@ static void handleUpload() {
   HTTPUpload& up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
     upFree();
+    s_uploadError = "";
     s_uploadName = mpSanitizeName(up.filename);
+    s_lastUploadName = s_uploadName;
+    s_lastUploadSize = 0;
     s_uploadOk = s_uploadName.length() > 0 && mpHasImageExt(s_uploadName);
     if (!s_uploadOk) {
-      Serial.printf("[WEB] upload rechazado: %s\n", up.filename.c_str());
+      s_uploadError = "Nombre o extension no valida (usa JPG, PNG o GIF)";
+      s_lastUploadError = s_uploadError;
+      Serial.printf("[WEB] upload rechazado: '%s' ext no valida\n", up.filename.c_str());
       return;
     }
     imagesUnload();  // libera el GIF actual para tener PSRAM para el archivo
-    if (!upReserve(4096)) {
-      Serial.println("[WEB] sin PSRAM para buffer de subida");
+
+    int clen = server.clientContentLength();
+    bool reserved = false;
+    if (clen > 0) {
+      if ((size_t)clen > MAX_UPLOAD_BYTES) {
+        s_uploadError = "Imagen demasiado grande (max 6 MB)";
+        s_lastUploadError = s_uploadError;
+        s_uploadOk = false;
+        Serial.printf("[WEB] upload demasiado grande: %d bytes\n", clen);
+        return;
+      }
+      reserved = upReserve((size_t)clen);
+    } else {
+      reserved = upReserve(4096);
+    }
+    if (!reserved) {
+      s_uploadError = "Sin memoria PSRAM para la imagen";
+      s_lastUploadError = s_uploadError;
       s_uploadOk = false;
+      Serial.printf("[WEB] sin PSRAM: clientLen=%d free=%u\n", clen,
+                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
       return;
     }
-    Serial.printf("[WEB] subiendo a PSRAM: %s\n", s_uploadName.c_str());
+    Serial.printf("[WEB] subiendo a PSRAM: %s clientLen=%d freePSRAM=%u\n",
+                  s_uploadName.c_str(), clen,
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   } else if (up.status == UPLOAD_FILE_WRITE) {
     if (!s_uploadOk) return;
     size_t need = s_upLen + up.currentSize;
-    if (need > 4 * 1024 * 1024 || !upReserve(need)) {
-      Serial.println("[WEB] imagen demasiado grande / sin memoria");
+    if (need > MAX_UPLOAD_BYTES) {
+      s_uploadError = "Imagen demasiado grande (max 6 MB)";
+      s_lastUploadError = s_uploadError;
+      s_uploadOk = false;
+      upFree();
+      return;
+    }
+    if (!upReserve(need)) {
+      s_uploadError = "Sin memoria PSRAM para la imagen";
+      s_lastUploadError = s_uploadError;
       s_uploadOk = false;
       upFree();
       return;
@@ -549,7 +596,11 @@ static void handleUpload() {
     memcpy(s_upBuf + s_upLen, up.buf, up.currentSize);
     s_upLen = need;
   } else if (up.status == UPLOAD_FILE_END) {
+    s_lastUploadName = s_uploadName;
+    s_lastUploadSize = s_upLen;
     if (!s_uploadOk || s_upLen == 0) {
+      if (!s_uploadOk) s_lastUploadError = s_uploadError.length() ? s_uploadError : "Error de subida";
+      else { s_uploadError = "Archivo vacio"; s_lastUploadError = s_uploadError; }
       s_uploadOk = false;
       upFree();
       return;
@@ -564,16 +615,36 @@ static void handleUpload() {
     bool ok = false;
     File f = LittleFS.open(path, "w");
     if (f) {
-      size_t wr = f.write(s_upBuf, s_upLen);
+      ok = true;
+      size_t off = 0;
+      int chunks = 0;
+      while (off < s_upLen) {
+        size_t n = s_upLen - off;
+        if (n > sizeof(s_writeChunk)) n = sizeof(s_writeChunk);
+        // Copiar a RAM interna ANTES de tocar flash: durante el borrado/escritura
+        // de flash la cache/PSRAM puede no estar disponible.
+        memcpy(s_writeChunk, s_upBuf + off, n);
+        size_t wr = f.write(s_writeChunk, n);
+        if (wr != n) { ok = false; break; }
+        off += n;
+        if (++chunks % 16 == 0) delay(1);  // ceder CPU cada 64 KB
+      }
       f.close();
-      ok = (wr == s_upLen);
     }
     digitalWrite(GFX_BL, HIGH);
     s_uploadOk = ok;
+    if (ok) {
+      s_lastUploadError = "";
+    } else {
+      s_uploadError = "Error guardando en LittleFS";
+      s_lastUploadError = s_uploadError;
+    }
     Serial.printf("[WEB] %s guardado en flash (%u bytes) %s\n",
                   s_uploadName.c_str(), (unsigned)s_upLen, ok ? "OK" : "ERROR");
     upFree();
   } else if (up.status == UPLOAD_FILE_ABORTED) {
+    s_uploadError = "Subida cancelada";
+    s_lastUploadError = s_uploadError;
     upFree();
     s_uploadOk = false;
   }
