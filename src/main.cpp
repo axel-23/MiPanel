@@ -1,0 +1,230 @@
+#include <Arduino.h>
+#include <LittleFS.h>
+#include <Wire.h>
+#include <lvgl.h>
+#include <Arduino_GFX_Library.h>
+#include <Touch_GT911.h>
+#include <esp_heap_caps.h>
+
+#include "config.h"
+#include "app_config.h"
+#include "wifi_manager.h"
+#include "net_weather.h"
+#include "net_crypto.h"
+#include "images.h"
+#include "ui.h"
+#include "webui.h"
+#include "screenshot.h"
+#include "display.h"
+#include "util.h"
+
+/* ---------------- display ---------------- */
+#define GFX_BL_PIN 38
+Arduino_ESP32RGBPanel* bus = new Arduino_ESP32RGBPanel(
+    39 /* CS */, 48 /* SCK */, 47 /* SDA */,
+    18 /* DE */, 17 /* VSYNC */, 16 /* HSYNC */, 21 /* PCLK */,
+    11 /* R0 */, 12 /* R1 */, 13 /* R2 */, 14 /* R3 */, 0 /* R4 */,
+    8 /* G0 */, 20 /* G1 */, 3 /* G2 */, 46 /* G3 */, 9 /* G4 */, 10 /* G5 */,
+    4 /* B0 */, 5 /* B1 */, 6 /* B2 */, 7 /* B3 */, 15 /* B4 */);
+Arduino_ST7701_RGBPanel* gfx = new Arduino_ST7701_RGBPanel(
+    bus, GFX_NOT_DEFINED /* RST */, 0 /* rotation */,
+    true /* IPS */, 480 /* width */, 480 /* height */,
+    st7701_type1_init_operations, sizeof(st7701_type1_init_operations), true /* BGR */,
+    10 /* hsync_front_porch */, 8 /* hsync_pulse_width */, 50 /* hsync_back_porch */,
+    10 /* vsync_front_porch */, 8 /* vsync_pulse_width */, 20 /* vsync_back_porch */);
+
+static volatile uint32_t s_frameDone = 0;
+static bool IRAM_ATTR onFrameDone(esp_lcd_panel_handle_t, esp_lcd_rgb_panel_event_data_t*, void*) {
+  s_frameDone++;
+  return false;
+}
+
+void displayDrawBitmap(int x, int y, int w, int h, const uint16_t* data) {
+  if (gfx && data) gfx->draw16bitRGBBitmap(x, y, (uint16_t*)data, w, h);
+}
+
+uint32_t displayFrameCount() { return s_frameDone; }
+
+/* ---------------- touch ---------------- */
+Touch_GT911 ts(TOUCH_SDA, TOUCH_SCL, TOUCH_INT, TOUCH_RST, SCREEN_W, SCREEN_H);
+
+/* ---------------- lvgl ---------------- */
+static lv_disp_draw_buf_t draw_buf;
+static lv_color_t* disp_draw_buf = nullptr;
+static lv_disp_drv_t disp_drv;
+
+static uint16_t* s_shotBuf = nullptr;
+static volatile bool s_shotCapture = false;
+
+static void my_disp_flush(lv_disp_drv_t* disp, const lv_area_t* area, lv_color_t* color_p) {
+  uint32_t w = (area->x2 - area->x1 + 1);
+  uint32_t h = (area->y2 - area->y1 + 1);
+  if (s_shotCapture) {
+    if (!s_shotBuf) {
+      s_shotBuf = (uint16_t*)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2,
+                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+      if (s_shotBuf) memset(s_shotBuf, 0, (size_t)SCREEN_W * SCREEN_H * 2);
+    }
+    if (s_shotBuf) {
+      for (uint32_t row = 0; row < h; row++) {
+        int y = area->y1 + row;
+        if (y < 0 || y >= SCREEN_H) continue;
+        int x = area->x1;
+        int cw = w;
+        if (x < 0) { cw += x; x = 0; }
+        if (x + cw > SCREEN_W) cw = SCREEN_W - x;
+        if (cw > 0) memcpy(&s_shotBuf[y * SCREEN_W + x], &color_p[row * w], (size_t)cw * 2);
+      }
+    }
+  }
+  gfx->draw16bitRGBBitmap(area->x1, area->y1, (uint16_t*)&color_p->full, w, h);
+  lv_disp_flush_ready(disp);
+}
+
+static void my_touchpad_read(lv_indev_drv_t* indev_driver, lv_indev_data_t* data) {
+  (void)indev_driver;
+  ts.read();
+  if (ts.isTouched) {
+    int x = map(ts.points[0].x, 480, 0, 0, 479);
+    int y = map(ts.points[0].y, 480, 0, 0, 479);
+    data->point.x = constrain(x, 0, 479);
+    data->point.y = constrain(y, 0, 479);
+    data->state = LV_INDEV_STATE_PR;
+  } else {
+    data->state = LV_INDEV_STATE_REL;
+  }
+}
+
+static void displayBegin() {
+  ts.begin();
+  ts.setRotation(ROTATION_NORMAL);
+
+  gfx->begin(16000000);
+  bus->setFrameDoneCallback(onFrameDone, nullptr);
+  gfx->fillScreen(BLACK);
+  pinMode(GFX_BL_PIN, OUTPUT);
+  digitalWrite(GFX_BL_PIN, HIGH);
+
+  lv_init();
+
+  disp_draw_buf = (lv_color_t*)heap_caps_malloc(sizeof(lv_color_t) * SCREEN_W * 40,
+                                                 MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!disp_draw_buf) {
+    Serial.println("[LVGL] draw buffer fallback");
+    disp_draw_buf = (lv_color_t*)malloc(sizeof(lv_color_t) * SCREEN_W * 20);
+  }
+  if (!disp_draw_buf) {
+    Serial.println("[LVGL] FATAL: sin draw buffer");
+    while (1) delay(1000);
+  }
+  lv_disp_draw_buf_init(&draw_buf, disp_draw_buf, nullptr, SCREEN_W * 40);
+
+  lv_disp_drv_init(&disp_drv);
+  disp_drv.hor_res = SCREEN_W;
+  disp_drv.ver_res = SCREEN_H;
+  disp_drv.flush_cb = my_disp_flush;
+  disp_drv.draw_buf = &draw_buf;
+  lv_disp_t* disp = lv_disp_drv_register(&disp_drv);
+  lv_theme_default_init(disp, lv_color_hex(0x22D3EE), lv_color_hex(0x1B2633), true,
+                        &lv_font_montserrat_14);
+
+  static lv_indev_drv_t indev_drv;
+  lv_indev_drv_init(&indev_drv);
+  indev_drv.type = LV_INDEV_TYPE_POINTER;
+  indev_drv.read_cb = my_touchpad_read;
+  lv_indev_drv_register(&indev_drv);
+}
+
+static void put16(uint8_t* p, uint16_t v) { p[0] = v & 0xFF; p[1] = (v >> 8) & 0xFF; }
+static void put32(uint8_t* p, uint32_t v) {
+  p[0] = v & 0xFF; p[1] = (v >> 8) & 0xFF; p[2] = (v >> 16) & 0xFF; p[3] = (v >> 24) & 0xFF;
+}
+
+static uint8_t s_shotRow[SCREEN_W * 3];
+
+bool screenshotSave() {
+  if (!s_shotBuf) {
+    s_shotBuf = (uint16_t*)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2,
+                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_shotBuf) return false;
+  }
+  s_shotCapture = true;
+  lv_obj_invalidate(lv_scr_act());
+  lv_refr_now(NULL);
+  s_shotCapture = false;
+
+  File f = LittleFS.open("/screenshot.bmp", "w");
+  if (!f) return false;
+
+  uint32_t rowSize = SCREEN_W * 3;
+  uint32_t dataSize = rowSize * SCREEN_H;
+  uint8_t hdr[54] = {0};
+  hdr[0] = 'B'; hdr[1] = 'M';
+  put32(&hdr[2], 54 + dataSize);
+  put32(&hdr[10], 54);
+  put32(&hdr[14], 40);
+  put32(&hdr[18], SCREEN_W);
+  put32(&hdr[22], SCREEN_H);
+  put16(&hdr[26], 1);
+  put16(&hdr[28], 24);
+  put32(&hdr[34], dataSize);
+  f.write(hdr, 54);
+
+  for (int y = SCREEN_H - 1; y >= 0; y--) {
+    const uint16_t* src = &s_shotBuf[y * SCREEN_W];
+    for (int x = 0; x < SCREEN_W; x++) {
+      uint16_t p = src[x];
+      uint8_t r = (p >> 11) & 0x1F;
+      uint8_t g = (p >> 5) & 0x3F;
+      uint8_t b = p & 0x1F;
+      s_shotRow[x * 3 + 0] = (b * 255) / 31;
+      s_shotRow[x * 3 + 1] = (g * 255) / 63;
+      s_shotRow[x * 3 + 2] = (r * 255) / 31;
+    }
+    f.write(s_shotRow, rowSize);
+  }
+  f.close();
+  Serial.printf("[SHOT] /screenshot.bmp (%u bytes)\n", (unsigned)(54 + dataSize));
+  return true;
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  Serial.println();
+  Serial.println("======================================");
+  Serial.println("  MiPanel 4.0 - clima / cripto / fotos");
+  Serial.println("======================================");
+
+  if (!LittleFS.begin(true)) {
+    Serial.println("[FS] LittleFS no se pudo montar");
+  } else {
+    Serial.printf("[FS] LittleFS %u/%u bytes\n",
+                  (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
+  }
+
+  configBegin();
+  imagesBegin();
+
+  displayBegin();
+
+  wifiBegin();
+  weatherBegin();
+  cryptoBegin();
+
+  uiBegin();
+  webuiBegin();
+
+  Serial.printf("[SYS] heap=%u psram=%u\n", (unsigned)ESP.getFreeHeap(),
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  Serial.printf("[SYS] Web: http://%s  /  http://192.168.4.1\n",
+                g_wifi.connected ? g_wifi.ip.c_str() : "192.168.4.1");
+}
+
+void loop() {
+  uiLoop();
+  wifiLoop();
+  webuiLoop();
+  lv_timer_handler();
+  delay(5);
+}

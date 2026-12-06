@@ -1,0 +1,899 @@
+#include "ui.h"
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <ctime>
+#include "config.h"
+#include "app_config.h"
+#include "wifi_manager.h"
+#include "net_weather.h"
+#include "net_crypto.h"
+#include "images.h"
+#include "util.h"
+
+/* ---------------- colours ---------------- */
+static const uint32_t C_BG     = 0x0B0F14;
+static const uint32_t C_PANEL  = 0x141B24;
+static const uint32_t C_PANEL2 = 0x1B2633;
+static const uint32_t C_TEXT   = 0xE5E7EB;
+static const uint32_t C_MUTED  = 0x94A3B8;
+static const uint32_t C_ACCENT = 0x22D3EE;
+static const uint32_t C_GREEN  = 0x22C55E;
+static const uint32_t C_RED    = 0xEF4444;
+static const uint32_t C_YELLOW = 0xFBBF24;
+static const uint32_t C_BLUE   = 0x60A5FA;
+
+/* ---------------- objects ---------------- */
+static lv_obj_t* scrMain = nullptr;
+static lv_obj_t* scrViewer = nullptr;
+static lv_obj_t* scrWifi = nullptr;
+static lv_obj_t* mainTabview = nullptr;
+
+static lv_obj_t* timeLabel = nullptr;
+static lv_obj_t* cityBar = nullptr;
+static lv_obj_t* wifiBar = nullptr;
+
+static lv_obj_t* wxCity = nullptr;
+static lv_obj_t* wxTemp = nullptr;
+static lv_obj_t* wxDesc = nullptr;
+static lv_obj_t* wxFeels = nullptr;
+static lv_obj_t* wxHum = nullptr;
+static lv_obj_t* wxWind = nullptr;
+static lv_obj_t* wxUpdated = nullptr;
+static lv_obj_t* wxIcon = nullptr;
+static lv_obj_t* wxDayName[3] = {nullptr};
+static lv_obj_t* wxDayIcon[3] = {nullptr};
+static lv_obj_t* wxDayTemp[3] = {nullptr};
+static lv_obj_t* wxDayDesc[3] = {nullptr};
+
+static lv_obj_t* coinBox = nullptr;
+static lv_obj_t* coinUpdated = nullptr;
+
+static lv_obj_t* imgCount = nullptr;
+static lv_obj_t* imgList = nullptr;
+
+static lv_obj_t* viewerCanvas = nullptr;
+static lv_obj_t* viewerName = nullptr;
+static lv_obj_t* viewerIndex = nullptr;
+static lv_obj_t* viewerInfo = nullptr;
+static lv_obj_t* viewerPlay = nullptr;
+
+static lv_obj_t* wifiStatus = nullptr;
+static lv_obj_t* wifiList = nullptr;
+static lv_obj_t* wifiPass = nullptr;
+static lv_obj_t* wifiKb = nullptr;
+static lv_obj_t* wifiSelected = nullptr;
+static String    s_selSsid;
+static String    s_scanSsid[16];
+static int       s_scanCount = 0;
+
+static lv_obj_t* toast = nullptr;
+static uint32_t  toastUntil = 0;
+
+/* ---------------- helpers ---------------- */
+static lv_obj_t* mkLabel(lv_obj_t* parent, const char* text, const lv_font_t* font,
+                         uint32_t color, int x, int y, int w, int h,
+                         lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
+  lv_obj_t* l = lv_label_create(parent);
+  lv_label_set_text(l, text);
+  lv_obj_set_style_text_font(l, font, 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+  lv_obj_set_pos(l, x, y);
+  lv_obj_set_size(l, w, h);
+  lv_obj_set_style_text_align(l, align, 0);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+  return l;
+}
+
+static lv_obj_t* mkPanel(lv_obj_t* parent, int x, int y, int w, int h,
+                         uint32_t color, int radius) {
+  lv_obj_t* o = lv_obj_create(parent);
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_size(o, w, h);
+  lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(o, 1, 0);
+  lv_obj_set_style_border_color(o, lv_color_hex(0x263244), 0);
+  lv_obj_set_style_radius(o, radius, 0);
+  lv_obj_set_style_pad_all(o, 0, 0);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+  return o;
+}
+
+static lv_obj_t* mkButton(lv_obj_t* parent, const char* text, int x, int y, int w, int h,
+                          lv_event_cb_t cb, void* user, bool primary = false) {
+  lv_obj_t* b = lv_btn_create(parent);
+  lv_obj_set_pos(b, x, y);
+  lv_obj_set_size(b, w, h);
+  lv_obj_set_style_radius(b, 9, 0);
+  lv_obj_set_style_bg_color(b, lv_color_hex(primary ? C_ACCENT : C_PANEL2), 0);
+  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(b, 1, 0);
+  lv_obj_set_style_border_color(b, lv_color_hex(primary ? C_ACCENT : 0x263244), 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_pad_all(b, 0, 0);
+  lv_obj_t* l = lv_label_create(b);
+  lv_label_set_text(l, text);
+  lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(primary ? 0x06222A : C_TEXT), 0);
+  lv_obj_center(l);
+  if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
+  return b;
+}
+
+static void addCircle(lv_obj_t* p, int x, int y, int d, uint32_t color) {
+  lv_obj_t* o = lv_obj_create(p);
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_size(o, d, d);
+  lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(o, 0, 0);
+  lv_obj_set_style_pad_all(o, 0, 0);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+}
+
+static void addRect(lv_obj_t* p, int x, int y, int w, int h, uint32_t color, int radius = 3) {
+  lv_obj_t* o = lv_obj_create(p);
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_size(o, w, h);
+  lv_obj_set_style_radius(o, radius, 0);
+  lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(o, 0, 0);
+  lv_obj_set_style_pad_all(o, 0, 0);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+}
+
+static void cloud(lv_obj_t* p, int ox, int oy, float s, uint32_t color) {
+  addCircle(p, ox + (int)(14 * s), oy + (int)(34 * s), (int)(34 * s), color);
+  addCircle(p, ox + (int)(34 * s), oy + (int)(22 * s), (int)(44 * s), color);
+  addCircle(p, ox + (int)(60 * s), oy + (int)(36 * s), (int)(30 * s), color);
+  addRect(p, ox + (int)(14 * s), oy + (int)(48 * s), (int)(76 * s), (int)(24 * s), color, (int)(12 * s));
+}
+
+static void buildWeatherIcon(lv_obj_t* parent, WIcon icon, int size) {
+  if (!parent) return;
+  lv_obj_clean(parent);
+  float s = size / 100.0f;
+  switch (icon) {
+    case WI_SUN:
+      addCircle(parent, (int)(20 * s), (int)(20 * s), (int)(60 * s), C_YELLOW);
+      for (int i = 0; i < 4; i++) {
+        int x = (int)((i == 0 ? 46 : i == 1 ? 46 : i == 2 ? 8 : 84) * s);
+        int y = (int)((i == 0 ? 4 : i == 1 ? 88 : i == 2 ? 46 : 46) * s);
+        int w = (i < 2) ? (int)(8 * s) : (int)(8 * s);
+        int h = (i < 2) ? (int)(10 * s) : (int)(10 * s);
+        addRect(parent, x, y, w, h, C_YELLOW, 2);
+      }
+      break;
+    case WI_MOON:
+      addCircle(parent, (int)(24 * s), (int)(20 * s), (int)(56 * s), C_YELLOW);
+      addCircle(parent, (int)(34 * s), (int)(34 * s), (int)(10 * s), 0xD97706);
+      addCircle(parent, (int)(52 * s), (int)(28 * s), (int)(7 * s), 0xD97706);
+      addCircle(parent, (int)(46 * s), (int)(54 * s), (int)(12 * s), 0xD97706);
+      break;
+    case WI_CLOUD:
+      cloud(parent, 0, (int)(12 * s), s, C_TEXT);
+      break;
+    case WI_PARTLY:
+      addCircle(parent, (int)(12 * s), (int)(10 * s), (int)(42 * s), C_YELLOW);
+      cloud(parent, (int)(10 * s), (int)(32 * s), s * 0.86f, C_TEXT);
+      break;
+    case WI_PARTLY_NIGHT:
+      addCircle(parent, (int)(16 * s), (int)(8 * s), (int)(40 * s), C_YELLOW);
+      addCircle(parent, (int)(28 * s), (int)(20 * s), (int)(7 * s), 0xD97706);
+      cloud(parent, (int)(12 * s), (int)(34 * s), s * 0.86f, C_TEXT);
+      break;
+    case WI_FOG:
+      addRect(parent, (int)(10 * s), (int)(30 * s), (int)(80 * s), (int)(8 * s), C_MUTED, (int)(4 * s));
+      addRect(parent, (int)(18 * s), (int)(46 * s), (int)(66 * s), (int)(8 * s), C_MUTED, (int)(4 * s));
+      addRect(parent, (int)(10 * s), (int)(62 * s), (int)(80 * s), (int)(8 * s), C_MUTED, (int)(4 * s));
+      break;
+    case WI_DRIZZLE:
+      cloud(parent, 0, (int)(6 * s), s * 0.9f, C_TEXT);
+      addRect(parent, (int)(26 * s), (int)(72 * s), (int)(5 * s), (int)(10 * s), C_BLUE, 2);
+      addRect(parent, (int)(46 * s), (int)(76 * s), (int)(5 * s), (int)(10 * s), C_BLUE, 2);
+      addRect(parent, (int)(66 * s), (int)(72 * s), (int)(5 * s), (int)(10 * s), C_BLUE, 2);
+      break;
+    case WI_RAIN:
+      cloud(parent, 0, (int)(2 * s), s * 0.9f, C_TEXT);
+      for (int i = 0; i < 3; i++) addRect(parent, (int)((24 + i * 20) * s), (int)(70 * s), (int)(6 * s), (int)(18 * s), C_BLUE, 2);
+      break;
+    case WI_SNOW:
+      cloud(parent, 0, (int)(2 * s), s * 0.9f, C_TEXT);
+      addCircle(parent, (int)(24 * s), (int)(74 * s), (int)(8 * s), C_TEXT);
+      addCircle(parent, (int)(44 * s), (int)(78 * s), (int)(8 * s), C_TEXT);
+      addCircle(parent, (int)(64 * s), (int)(74 * s), (int)(8 * s), C_TEXT);
+      break;
+    case WI_THUNDER:
+      cloud(parent, 0, (int)(2 * s), s * 0.9f, C_TEXT);
+      addRect(parent, (int)(50 * s), (int)(64 * s), (int)(11 * s), (int)(20 * s), C_YELLOW, 2);
+      addRect(parent, (int)(42 * s), (int)(78 * s), (int)(12 * s), (int)(8 * s), C_YELLOW, 2);
+      break;
+  }
+}
+
+static void styleTab(lv_obj_t* tab) {
+  lv_obj_set_style_bg_opa(tab, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(tab, 0, 0);
+  lv_obj_set_style_pad_all(tab, 0, 0);
+}
+
+/* ---------------- viewer callbacks ---------------- */
+static void cbBackViewer(lv_event_t*) { uiCloseViewer(); }
+static void cbPrev(lv_event_t*) { imagesPrev(); }
+static void cbNext(lv_event_t*) { imagesNext(); }
+static void cbPlay(lv_event_t*) {
+  imagesTogglePlay();
+  if (viewerPlay) {
+    lv_obj_t* l = lv_obj_get_child(viewerPlay, 0);
+    if (l) lv_label_set_text(l, imagesIsPlaying() ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+  }
+}
+
+/* ---------------- images callbacks ---------------- */
+static void cbImageOpen(lv_event_t* e) {
+  int idx = (int)(intptr_t)lv_event_get_user_data(e);
+  uiOpenViewer(idx);
+}
+
+static void cbImagesRefresh(lv_event_t*) {
+  imagesRescan();
+  uiImagesChanged();
+}
+
+static void cbOpenFirst(lv_event_t*) {
+  if (imagesCount() == 0) { uiToast("No hay imagenes"); return; }
+  uiOpenViewer(imagesCurrent() >= 0 ? imagesCurrent() : 0);
+}
+
+static void wifiShowKeyboard() {
+  if (!wifiKb || !wifiPass) return;
+  lv_obj_clear_flag(wifiKb, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(wifiKb);
+  lv_keyboard_set_textarea(wifiKb, wifiPass);
+  lv_obj_add_state(wifiPass, LV_STATE_FOCUSED);
+  lv_obj_add_state(wifiKb, LV_STATE_FOCUSED);
+  lv_obj_invalidate(wifiKb);
+}
+
+static void cbWifiPass(lv_event_t*) { wifiShowKeyboard(); }
+
+static void cbWifiNet(lv_event_t* e) {
+  int idx = (int)(intptr_t)lv_event_get_user_data(e);
+  if (idx < 0 || idx >= s_scanCount) return;
+  s_selSsid = s_scanSsid[idx];
+  if (wifiSelected) lv_label_set_text_fmt(wifiSelected, "Red: %s", s_selSsid.c_str());
+  wifiShowKeyboard();
+}
+
+static void cbWifiScan(lv_event_t*);
+
+static void cbWifiConnect(lv_event_t*) {
+  if (s_selSsid.length() == 0) { uiToast("Elige una red"); return; }
+  String pass = wifiPass ? String(lv_textarea_get_text(wifiPass)) : String();
+  wifiConnect(s_selSsid, pass, true);
+  if (wifiStatus) lv_label_set_text(wifiStatus, "Conectando...");
+  uiToast("Conectando WiFi...");
+}
+
+static void cbWifiClose(lv_event_t*) {
+  if (scrMain) lv_scr_load_anim(scrMain, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0, false);
+}
+
+static void cbSettings(lv_event_t*) { uiShowWifi(); }
+
+/* ---------------- build weather tab ---------------- */
+static void buildWeatherTab(lv_obj_t* tab) {
+  styleTab(tab);
+  wxCity = mkLabel(tab, "Madrid", &lv_font_montserrat_20, C_TEXT, 0, 6, 480, 26, LV_TEXT_ALIGN_CENTER);
+  wxIcon = lv_obj_create(tab);
+  lv_obj_set_pos(wxIcon, 18, 40);
+  lv_obj_set_size(wxIcon, 104, 104);
+  lv_obj_set_style_bg_opa(wxIcon, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(wxIcon, 0, 0);
+  lv_obj_set_style_pad_all(wxIcon, 0, 0);
+  lv_obj_clear_flag(wxIcon, LV_OBJ_FLAG_SCROLLABLE);
+
+  wxTemp = mkLabel(tab, "--", &lv_font_montserrat_48, C_TEXT, 132, 36, 330, 62);
+  wxDesc = mkLabel(tab, "Esperando datos", &lv_font_montserrat_20, C_MUTED, 132, 96, 330, 28);
+  wxFeels = mkLabel(tab, "Sensacion --", &lv_font_montserrat_16, C_MUTED, 132, 128, 330, 22);
+
+  lv_obj_t* h = mkPanel(tab, 16, 160, 216, 56, C_PANEL, 10);
+  mkLabel(h, "HUMEDAD", &lv_font_montserrat_14, C_MUTED, 10, 5, 196, 18);
+  wxHum = mkLabel(h, "--", &lv_font_montserrat_18, C_TEXT, 10, 24, 196, 26);
+
+  lv_obj_t* w = mkPanel(tab, 248, 160, 216, 56, C_PANEL, 10);
+  mkLabel(w, "VIENTO", &lv_font_montserrat_14, C_MUTED, 10, 5, 196, 18);
+  wxWind = mkLabel(w, "--", &lv_font_montserrat_18, C_TEXT, 10, 24, 196, 26);
+
+  mkLabel(tab, "Proximos 3 dias", &lv_font_montserrat_16, C_MUTED, 16, 224, 448, 20);
+
+  for (int i = 0; i < 3; i++) {
+    int x = 16 + i * 156;
+    lv_obj_t* card = mkPanel(tab, x, 248, 136, 128, C_PANEL, 12);
+    wxDayName[i] = mkLabel(card, "--", &lv_font_montserrat_16, C_TEXT, 8, 4, 120, 20);
+    wxDayIcon[i] = lv_obj_create(card);
+    lv_obj_set_pos(wxDayIcon[i], 44, 24);
+    lv_obj_set_size(wxDayIcon[i], 48, 48);
+    lv_obj_set_style_bg_opa(wxDayIcon[i], LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(wxDayIcon[i], 0, 0);
+    lv_obj_set_style_pad_all(wxDayIcon[i], 0, 0);
+    lv_obj_clear_flag(wxDayIcon[i], LV_OBJ_FLAG_SCROLLABLE);
+    wxDayTemp[i] = mkLabel(card, "--/--", &lv_font_montserrat_18, C_TEXT, 8, 74, 120, 24, LV_TEXT_ALIGN_CENTER);
+    wxDayDesc[i] = mkLabel(card, "", &lv_font_montserrat_14, C_MUTED, 4, 100, 128, 18, LV_TEXT_ALIGN_CENTER);
+  }
+  wxUpdated = mkLabel(tab, "", &lv_font_montserrat_14, C_MUTED, 16, 382, 448, 18, LV_TEXT_ALIGN_RIGHT);
+}
+
+/* ---------------- build crypto tab ---------------- */
+static void cbCryptoRefresh(lv_event_t*) {
+  g_cryptoForce = true;
+  if (coinUpdated) lv_label_set_text(coinUpdated, "Actualizando...");
+}
+
+static void buildCryptoTab(lv_obj_t* tab) {
+  styleTab(tab);
+  mkLabel(tab, "Criptomonedas", &lv_font_montserrat_20, C_TEXT, 16, 8, 280, 26);
+  mkButton(tab, "Actualizar", 340, 6, 124, 30, cbCryptoRefresh, nullptr);
+  coinUpdated = mkLabel(tab, "Esperando datos...", &lv_font_montserrat_14, C_MUTED, 16, 38, 448, 18);
+
+  coinBox = lv_obj_create(tab);
+  lv_obj_set_pos(coinBox, 12, 62);
+  lv_obj_set_size(coinBox, 456, 330);
+  lv_obj_set_style_bg_opa(coinBox, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(coinBox, 0, 0);
+  lv_obj_set_style_pad_all(coinBox, 0, 0);
+  lv_obj_set_style_pad_row(coinBox, 8, 0);
+  lv_obj_set_flex_flow(coinBox, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(coinBox, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_scroll_dir(coinBox, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(coinBox, LV_SCROLLBAR_MODE_AUTO);
+}
+
+/* ---------------- build images tab ---------------- */
+static void buildImagesTab(lv_obj_t* tab) {
+  styleTab(tab);
+  mkLabel(tab, "Imagenes en flash", &lv_font_montserrat_20, C_TEXT, 16, 8, 300, 26);
+  imgCount = mkLabel(tab, "0 imagenes", &lv_font_montserrat_14, C_MUTED, 16, 38, 448, 18);
+  mkButton(tab, "Abrir visor", 16, 62, 150, 38, cbOpenFirst, nullptr, true);
+  mkButton(tab, "Actualizar", 178, 62, 120, 38, cbImagesRefresh, nullptr);
+  mkLabel(tab, "Sube archivos por la web", &lv_font_montserrat_14, C_MUTED, 310, 68, 154, 26);
+
+  imgList = lv_obj_create(tab);
+  lv_obj_set_pos(imgList, 16, 112);
+  lv_obj_set_size(imgList, 448, 238);
+  lv_obj_set_style_bg_opa(imgList, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(imgList, 0, 0);
+  lv_obj_set_style_pad_all(imgList, 0, 0);
+  lv_obj_set_style_pad_row(imgList, 4, 0);
+  lv_obj_set_flex_flow(imgList, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(imgList, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_scroll_dir(imgList, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(imgList, LV_SCROLLBAR_MODE_AUTO);
+
+  mkLabel(tab, "Formatos: JPG, JPEG, PNG y GIF. Recomendado 480x480.",
+          &lv_font_montserrat_14, C_MUTED, 16, 360, 448, 36);
+}
+
+/* ---------------- build main screen ---------------- */
+static void buildMainScreen() {
+  scrMain = lv_obj_create(NULL);
+  lv_obj_set_style_bg_color(scrMain, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_opa(scrMain, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(scrMain, LV_OBJ_FLAG_SCROLLABLE);
+
+  lv_obj_t* bar = mkPanel(scrMain, 0, 0, 480, 34, C_PANEL, 0);
+  lv_obj_set_style_border_width(bar, 0, 0);
+  timeLabel = mkLabel(bar, "--:--", &lv_font_montserrat_16, C_TEXT, 10, 4, 110, 26);
+  cityBar = mkLabel(bar, "MiPanel", &lv_font_montserrat_16, C_MUTED, 120, 4, 210, 26, LV_TEXT_ALIGN_CENTER);
+  wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_14, C_MUTED, 330, 6, 104, 22, LV_TEXT_ALIGN_RIGHT);
+  mkButton(bar, LV_SYMBOL_SETTINGS, 438, 2, 38, 30, cbSettings, nullptr);
+
+  lv_obj_t* tv = lv_tabview_create(scrMain, LV_DIR_TOP, 44);
+  mainTabview = tv;
+  lv_obj_set_pos(tv, 0, 34);
+  lv_obj_set_size(tv, 480, 446);
+  lv_obj_set_style_bg_color(tv, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_opa(tv, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(tv, 0, 0);
+  lv_obj_set_style_pad_all(tv, 0, 0);
+
+  lv_obj_t* btns = lv_tabview_get_tab_btns(tv);
+  lv_obj_set_style_bg_color(btns, lv_color_hex(C_PANEL), 0);
+  lv_obj_set_style_bg_opa(btns, LV_OPA_COVER, 0);
+  lv_obj_set_style_text_color(btns, lv_color_hex(C_MUTED), 0);
+  lv_obj_set_style_text_color(btns, lv_color_hex(C_MUTED), LV_PART_ITEMS);
+  lv_obj_set_style_text_font(btns, &lv_font_montserrat_16, 0);
+  lv_obj_set_style_text_font(btns, &lv_font_montserrat_16, LV_PART_ITEMS);
+  lv_obj_set_style_border_width(btns, 0, 0);
+  lv_obj_set_style_bg_color(btns, lv_color_hex(C_BG), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_color(btns, lv_color_hex(C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_border_width(btns, 2, LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_border_side(btns, LV_BORDER_SIDE_BOTTOM, LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_border_color(btns, lv_color_hex(C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
+
+  lv_obj_t* tabW = lv_tabview_add_tab(tv, "CLIMA");
+  lv_obj_t* tabC = lv_tabview_add_tab(tv, "CRIPTO");
+  lv_obj_t* tabI = lv_tabview_add_tab(tv, "IMAGENES");
+  buildWeatherTab(tabW);
+  buildCryptoTab(tabC);
+  buildImagesTab(tabI);
+  lv_tabview_set_act(tv, 0, LV_ANIM_OFF);
+}
+
+/* ---------------- build viewer ---------------- */
+static void buildViewerScreen() {
+  scrViewer = lv_obj_create(NULL);
+  lv_obj_set_style_bg_color(scrViewer, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(scrViewer, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(scrViewer, LV_OBJ_FLAG_SCROLLABLE);
+
+  viewerCanvas = imagesCreateCanvas(scrViewer);
+
+  lv_obj_t* top = lv_obj_create(scrViewer);
+  lv_obj_set_pos(top, 0, 0);
+  lv_obj_set_size(top, 480, 44);
+  lv_obj_set_style_bg_color(top, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(top, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(top, 0, 0);
+  lv_obj_set_style_radius(top, 0, 0);
+  lv_obj_set_style_pad_all(top, 0, 0);
+  lv_obj_clear_flag(top, LV_OBJ_FLAG_SCROLLABLE);
+  mkButton(top, LV_SYMBOL_LEFT, 0, 0, 44, 44, cbBackViewer, nullptr);
+  viewerName = mkLabel(top, "Sin imagenes", &lv_font_montserrat_16, C_TEXT, 52, 8, 410, 28);
+
+  lv_obj_t* bot = lv_obj_create(scrViewer);
+  lv_obj_set_pos(bot, 0, 424);
+  lv_obj_set_size(bot, 480, 56);
+  lv_obj_set_style_bg_color(bot, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(bot, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(bot, 0, 0);
+  lv_obj_set_style_radius(bot, 0, 0);
+  lv_obj_set_style_pad_all(bot, 0, 0);
+  lv_obj_clear_flag(bot, LV_OBJ_FLAG_SCROLLABLE);
+  mkButton(bot, LV_SYMBOL_LEFT, 10, 8, 56, 40, cbPrev, nullptr);
+  viewerPlay = mkButton(bot, LV_SYMBOL_PAUSE, 74, 8, 64, 40, cbPlay, nullptr, true);
+  mkButton(bot, LV_SYMBOL_RIGHT, 146, 8, 56, 40, cbNext, nullptr);
+  viewerIndex = mkLabel(bot, "0/0", &lv_font_montserrat_16, C_TEXT, 214, 12, 60, 26, LV_TEXT_ALIGN_CENTER);
+  viewerInfo = mkLabel(bot, "", &lv_font_montserrat_14, C_MUTED, 280, 14, 190, 24, LV_TEXT_ALIGN_RIGHT);
+
+  imagesAttachViewer(viewerCanvas, viewerName, viewerInfo);
+}
+
+/* ---------------- build wifi screen ---------------- */
+static void wifiRefreshList();
+
+static void cbWifiScan(lv_event_t*) { wifiRefreshList(); }
+
+static void wifiUpdateStatus() {
+  if (!wifiStatus) return;
+  lv_label_set_text_fmt(wifiStatus, "WiFi: %s  IP %s\nAP: %s   http://192.168.4.1",
+                        g_wifi.connected ? wifiSavedSsid().c_str() : "sin conectar",
+                        g_wifi.connected ? g_wifi.ip.c_str() : "0.0.0.0",
+                        wifiApSsid().c_str());
+}
+
+static void wifiRefreshList() {
+  if (!wifiList) return;
+  lv_obj_clean(wifiList);
+  s_scanCount = 0;
+  if (wifiStatus) lv_label_set_text(wifiStatus, "Buscando redes...");
+  lv_refr_now(NULL);
+  int n = wifiScan();
+  for (int i = 0; i < n && s_scanCount < 16; i++) {
+    String ssid = wifiScanSSID(i);
+    if (ssid.length() == 0) continue;
+    s_scanSsid[s_scanCount] = ssid;
+    int idx = s_scanCount++;
+    lv_obj_t* b = lv_btn_create(wifiList);
+    lv_obj_set_size(b, 440, 34);
+    lv_obj_set_style_radius(b, 8, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(C_PANEL), 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(0x263244), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_pad_all(b, 0, 0);
+    lv_obj_add_event_cb(b, cbWifiNet, LV_EVENT_CLICKED, (void*)(intptr_t)idx);
+    lv_obj_t* l = lv_label_create(b);
+    lv_label_set_text_fmt(l, "%s   %d dBm", ssid.c_str(), (int)wifiScanRSSI(i));
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(C_TEXT), 0);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, 12, 0);
+  }
+  if (s_scanCount == 0 && wifiStatus) lv_label_set_text(wifiStatus, "No se encontraron redes");
+  else wifiUpdateStatus();
+  lv_refr_now(NULL);
+}
+
+static void buildWifiScreen() {
+  scrWifi = lv_obj_create(NULL);
+  lv_obj_set_style_bg_color(scrWifi, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_opa(scrWifi, LV_OPA_COVER, 0);
+  lv_obj_set_style_pad_all(scrWifi, 0, 0);
+  lv_obj_set_scrollbar_mode(scrWifi, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_clear_flag(scrWifi, LV_OBJ_FLAG_SCROLLABLE);
+  mkLabel(scrWifi, "Configurar WiFi", &lv_font_montserrat_20, C_TEXT, 16, 8, 300, 28);
+  mkButton(scrWifi, "Cerrar", 392, 8, 72, 32, cbWifiClose, nullptr);
+
+  wifiStatus = mkLabel(scrWifi, "", &lv_font_montserrat_14, C_MUTED, 16, 46, 448, 38);
+  mkLabel(scrWifi, "Redes", &lv_font_montserrat_16, C_TEXT, 16, 88, 200, 22);
+  mkButton(scrWifi, "Buscar", 364, 84, 100, 30, cbWifiScan, nullptr);
+
+  wifiList = lv_obj_create(scrWifi);
+  lv_obj_set_pos(wifiList, 16, 120);
+  lv_obj_set_size(wifiList, 448, 104);
+  lv_obj_set_style_bg_opa(wifiList, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(wifiList, 0, 0);
+  lv_obj_set_style_pad_all(wifiList, 0, 0);
+  lv_obj_set_style_pad_row(wifiList, 4, 0);
+  lv_obj_set_flex_flow(wifiList, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(wifiList, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_scroll_dir(wifiList, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(wifiList, LV_SCROLLBAR_MODE_AUTO);
+
+  wifiSelected = mkLabel(scrWifi, "Red: --", &lv_font_montserrat_14, C_MUTED, 16, 230, 448, 20);
+  wifiPass = lv_textarea_create(scrWifi);
+  lv_obj_set_pos(wifiPass, 16, 254);
+  lv_obj_set_size(wifiPass, 300, 36);
+  lv_textarea_set_one_line(wifiPass, true);
+  lv_textarea_set_password_mode(wifiPass, true);
+  lv_textarea_set_placeholder_text(wifiPass, "Contrasena");
+  lv_obj_set_style_bg_color(wifiPass, lv_color_hex(C_PANEL2), 0);
+  lv_obj_set_style_text_color(wifiPass, lv_color_hex(C_TEXT), 0);
+  lv_obj_set_style_border_color(wifiPass, lv_color_hex(0x263244), 0);
+  lv_obj_set_style_border_width(wifiPass, 1, 0);
+  lv_obj_set_style_radius(wifiPass, 8, 0);
+  lv_obj_set_style_text_font(wifiPass, &lv_font_montserrat_16, 0);
+  lv_obj_add_event_cb(wifiPass, cbWifiPass, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(wifiPass, cbWifiPass, LV_EVENT_FOCUSED, nullptr);
+
+  mkButton(scrWifi, "Conectar", 324, 254, 140, 36, cbWifiConnect, nullptr, true);
+
+  wifiKb = lv_keyboard_create(scrWifi);
+  lv_obj_set_size(wifiKb, 480, 180);
+  lv_obj_align(wifiKb, LV_ALIGN_TOP_LEFT, 0, 300);
+  lv_keyboard_set_textarea(wifiKb, wifiPass);
+  lv_obj_set_style_bg_color(wifiKb, lv_color_hex(C_PANEL), 0);
+  lv_obj_set_style_bg_opa(wifiKb, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(wifiKb, 0, 0);
+  lv_obj_set_style_pad_all(wifiKb, 4, 0);
+  lv_obj_set_style_bg_color(wifiKb, lv_color_hex(C_PANEL2), LV_PART_ITEMS);
+  lv_obj_set_style_text_color(wifiKb, lv_color_hex(C_TEXT), LV_PART_ITEMS);
+  lv_obj_set_style_border_color(wifiKb, lv_color_hex(0x263244), LV_PART_ITEMS);
+  lv_obj_set_style_border_width(wifiKb, 1, LV_PART_ITEMS);
+  lv_obj_set_style_radius(wifiKb, 6, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(wifiKb, lv_color_hex(C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_color(wifiKb, lv_color_hex(0x06222A), LV_PART_ITEMS | LV_STATE_CHECKED);
+  wifiShowKeyboard();
+}
+
+/* ---------------- updates ---------------- */
+static void updateClock() {
+  time_t now = std::time(nullptr);
+  int32_t off = DEF_UTC_OFFSET;
+  weatherLock();
+  if (g_weather.valid) off = g_weather.utcOffset;
+  else { configLock(); off = g_cfg.utcOffset; configUnlock(); }
+  weatherUnlock();
+  if (now > 1600000000 && timeLabel) {
+    time_t local = now + off;
+    struct tm* tp = std::gmtime(&local);
+    if (tp) {
+      struct tm tm = *tp;
+      char b[8];
+      std::strftime(b, sizeof(b), "%H:%M", &tm);
+      lv_label_set_text(timeLabel, b);
+    }
+  }
+  if (wifiBar) {
+    if (g_wifi.connected) lv_label_set_text(wifiBar, g_wifi.ip.c_str());
+    else lv_label_set_text(wifiBar, "AP");
+  }
+}
+
+static void updateWeather() {
+  WeatherData w;
+  weatherLock();
+  w = g_weather;
+  weatherUnlock();
+  if (w.epoch == 0) {
+    time_t now = std::time(nullptr);
+    if (now > 1600000000) w.epoch = now;
+  }
+
+  if (!w.valid) {
+    if (wxCity) lv_label_set_text(wxCity, mpRemoveAccents(w.city).c_str());
+    if (wxTemp) lv_label_set_text(wxTemp, "--");
+    if (wxDesc) lv_label_set_text(wxDesc, w.error ? "Error de red" : "Esperando datos");
+    if (wxFeels) lv_label_set_text(wxFeels, "Sensacion --");
+    if (wxHum) lv_label_set_text(wxHum, "--");
+    if (wxWind) lv_label_set_text(wxWind, "--");
+    if (wxUpdated) lv_label_set_text(wxUpdated, "");
+    if (wxIcon) buildWeatherIcon(wxIcon, WI_CLOUD, 104);
+    return;
+  }
+
+  String city = mpRemoveAccents(w.city);
+  if (wxCity) lv_label_set_text(wxCity, city.c_str());
+  if (cityBar) lv_label_set_text(cityBar, city.c_str());
+  char buf[40];
+  if (wxTemp) {
+    snprintf(buf, sizeof(buf), "%.0f\xC2\xB0", w.temp);
+    lv_label_set_text(wxTemp, buf);
+  }
+  if (wxDesc) lv_label_set_text(wxDesc, weatherDesc(w.code));
+  if (wxFeels) {
+    snprintf(buf, sizeof(buf), "Sensacion %.0f\xC2\xB0", w.feels);
+    lv_label_set_text(wxFeels, buf);
+  }
+  if (wxHum) lv_label_set_text_fmt(wxHum, "%d %%", w.humidity);
+  if (wxWind) {
+    snprintf(buf, sizeof(buf), "%.0f km/h", w.wind);
+    lv_label_set_text(wxWind, buf);
+  }
+  if (wxUpdated) {
+    String t = mpTimeHM(w.epoch, w.utcOffset);
+    lv_label_set_text_fmt(wxUpdated, "Actualizado %s", t.c_str());
+  }
+  if (wxIcon) buildWeatherIcon(wxIcon, weatherIcon(w.code, w.isDay != 0), 104);
+
+  for (int i = 0; i < 3; i++) {
+    if (i < w.dayCount) {
+      if (wxDayName[i]) lv_label_set_text(wxDayName[i], mpDayName(w.days[i].date).c_str());
+      if (wxDayIcon[i]) buildWeatherIcon(wxDayIcon[i], weatherIcon(w.days[i].code, true), 48);
+      if (wxDayTemp[i]) {
+        snprintf(buf, sizeof(buf), "%.0f\xC2\xB0 / %.0f\xC2\xB0", w.days[i].tmax, w.days[i].tmin);
+        lv_label_set_text(wxDayTemp[i], buf);
+      }
+      if (wxDayDesc[i]) lv_label_set_text(wxDayDesc[i], weatherDesc(w.days[i].code));
+    } else {
+      if (wxDayName[i]) lv_label_set_text(wxDayName[i], "--");
+      if (wxDayTemp[i]) lv_label_set_text(wxDayTemp[i], "--/--");
+      if (wxDayDesc[i]) lv_label_set_text(wxDayDesc[i], "");
+      if (wxDayIcon[i]) lv_obj_clean(wxDayIcon[i]);
+    }
+  }
+}
+
+static void updateCrypto() {
+  CoinData coins[MAX_COINS];
+  int n = 0;
+  bool valid = false, error = false;
+  uint32_t updated = 0;
+  String currency;
+  int32_t off = DEF_UTC_OFFSET;
+  cryptoLock();
+  n = g_coinCount;
+  valid = g_cryptoValid;
+  error = g_cryptoError;
+  updated = g_cryptoUpdated;
+  for (int i = 0; i < MAX_COINS; i++) coins[i] = g_coins[i];
+  cryptoUnlock();
+  if (updated == 0) {
+    time_t now = std::time(nullptr);
+    if (now > 1600000000) updated = (uint32_t)now;
+  }
+  configLock();
+  currency = g_cfg.currency;
+  off = g_cfg.utcOffset;
+  configUnlock();
+
+  if (!coinBox) return;
+  lv_obj_clean(coinBox);
+
+  if (n == 0 || !valid) {
+    lv_obj_t* l = mkLabel(coinBox, error ? "Error de red. Reintentando..." : "Esperando datos...",
+                          &lv_font_montserrat_16, C_MUTED, 8, 8, 430, 24);
+    (void)l;
+    if (coinUpdated) lv_label_set_text(coinUpdated, error ? "Error de red" : "Esperando datos...");
+    return;
+  }
+
+  for (int i = 0; i < n; i++) {
+    if (!coins[i].valid) continue;
+    lv_obj_t* row = mkPanel(coinBox, 0, 0, 440, 72, C_PANEL, 12);
+    lv_obj_set_width(row, 440);
+    lv_obj_set_height(row, 72);
+
+    lv_obj_t* sym = mkLabel(row, coins[i].symbol.c_str(), &lv_font_montserrat_20, C_ACCENT, 12, 6, 120, 26);
+    (void)sym;
+    mkLabel(row, coins[i].name.c_str(), &lv_font_montserrat_14, C_MUTED, 12, 36, 180, 20);
+    lv_obj_t* price = mkLabel(row, "", &lv_font_montserrat_20, C_TEXT, 150, 6, 278, 26, LV_TEXT_ALIGN_RIGHT);
+    lv_label_set_text(price, mpFormatMoney(coins[i].price, currency).c_str());
+    lv_obj_t* chg = mkLabel(row, "", &lv_font_montserrat_16,
+                            coins[i].change >= 0 ? C_GREEN : C_RED, 150, 36, 278, 22, LV_TEXT_ALIGN_RIGHT);
+    String cs = mpFormatChange(coins[i].change);
+    if (coins[i].change >= 0) cs = String(LV_SYMBOL_UP) + " " + cs;
+    else cs = String(LV_SYMBOL_DOWN) + " " + cs;
+    lv_label_set_text(chg, cs.c_str());
+  }
+
+  if (coinUpdated) {
+    String t = mpTimeHM(updated, off);
+    lv_label_set_text_fmt(coinUpdated, "Actualizado %s  |  %d monedas", t.c_str(), n);
+  }
+}
+
+void uiImagesChanged() {
+  int n = imagesCount();
+  if (imgCount) lv_label_set_text_fmt(imgCount, "%d imagenes", n);
+  if (imgList) {
+    lv_obj_clean(imgList);
+    if (n == 0) {
+      mkLabel(imgList, "Sin imagenes. Sube JPG/PNG/GIF desde la web.", &lv_font_montserrat_16,
+              C_MUTED, 8, 8, 430, 24);
+    } else {
+      for (int i = 0; i < n; i++) {
+        ImageItem it = imagesGet(i);
+        lv_obj_t* b = lv_btn_create(imgList);
+        lv_obj_set_size(b, 440, 36);
+        lv_obj_set_style_radius(b, 8, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(C_PANEL), 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, lv_color_hex(0x263244), 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_pad_all(b, 0, 0);
+        lv_obj_add_event_cb(b, cbImageOpen, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+        lv_obj_t* l = lv_label_create(b);
+        lv_label_set_text_fmt(l, "%-32s  %s", it.name.c_str(), mpHumanBytes(it.size).c_str());
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(C_TEXT), 0);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 12, 0);
+      }
+    }
+  }
+  if (uiViewerActive()) {
+    if (n == 0) uiCloseViewer();
+    else {
+      if (imagesCurrent() >= n) imagesShow(n - 1);
+      if (viewerIndex) lv_label_set_text_fmt(viewerIndex, "%d/%d", imagesCurrent() + 1, n);
+    }
+  }
+}
+
+void uiOpenViewer(int index) {
+  if (imagesCount() == 0) { uiToast("No hay imagenes"); return; }
+  bool already = (lv_scr_act() == scrViewer);
+  if (already) {
+    lv_scr_load(scrMain);
+    lv_refr_now(NULL);
+  }
+  imagesSetActive(true);
+  imagesShow(index);
+  if (viewerIndex) lv_label_set_text_fmt(viewerIndex, "%d/%d", imagesCurrent() + 1, imagesCount());
+  if (viewerPlay) {
+    lv_obj_t* l = lv_obj_get_child(viewerPlay, 0);
+    if (l) lv_label_set_text(l, imagesIsPlaying() ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+  }
+  lv_scr_load_anim(scrViewer, LV_SCR_LOAD_ANIM_MOVE_LEFT, 200, 0, false);
+}
+
+void uiCloseViewer() {
+  imagesSetActive(false);
+  imagesClose();
+  if (scrMain) lv_scr_load_anim(scrMain, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0, false);
+}
+
+bool uiViewerActive() { return scrViewer && lv_scr_act() == scrViewer; }
+
+void uiShowWifi() {
+  if (!scrWifi) return;
+  imagesSetActive(false);
+  imagesClose();
+  lv_scr_load(scrWifi);
+  lv_refr_now(NULL);
+  wifiUpdateStatus();
+  wifiRefreshList();
+  wifiShowKeyboard();
+}
+
+void uiShowTab(int n) {
+  if (!mainTabview) return;
+  imagesSetActive(false);
+  imagesClose();
+  if (scrMain) lv_scr_load(scrMain);
+  if (n < 0) n = 0;
+  if (n > 2) n = 2;
+  lv_tabview_set_act(mainTabview, n, LV_ANIM_OFF);
+}
+
+void uiToast(const char* msg) {
+  if (!toast) {
+    toast = lv_label_create(lv_layer_top());
+    lv_obj_set_style_bg_color(toast, lv_color_hex(C_PANEL2), 0);
+    lv_obj_set_style_bg_opa(toast, LV_OPA_90, 0);
+    lv_obj_set_style_text_color(toast, lv_color_hex(C_TEXT), 0);
+    lv_obj_set_style_text_font(toast, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_pad_all(toast, 10, 0);
+    lv_obj_set_style_radius(toast, 10, 0);
+    lv_obj_set_style_border_width(toast, 1, 0);
+    lv_obj_set_style_border_color(toast, lv_color_hex(C_ACCENT), 0);
+    lv_obj_align(toast, LV_ALIGN_BOTTOM_MID, 0, -64);
+  }
+  lv_label_set_text(toast, msg);
+  lv_obj_clear_flag(toast, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(toast);
+  toastUntil = millis() + 3000;
+}
+
+void uiBegin() {
+  buildMainScreen();
+  buildViewerScreen();
+  buildWifiScreen();
+  lv_scr_load(scrMain);
+  uiImagesChanged();
+  updateWeather();
+  updateCrypto();
+  updateClock();
+}
+
+String uiDebugInfo() {
+  DynamicJsonDocument doc(1024);
+  doc["screen"] = "?";
+  if (lv_scr_act() == scrMain) doc["screen"] = "main";
+  else if (lv_scr_act() == scrWifi) doc["screen"] = "wifi";
+  else if (lv_scr_act() == scrViewer) doc["screen"] = "viewer";
+  doc["kb_null"] = (wifiKb == nullptr);
+  if (wifiKb) {
+    doc["kb_parent_wifi"] = (lv_obj_get_parent(wifiKb) == scrWifi);
+    doc["kb_x"] = lv_obj_get_x(wifiKb);
+    doc["kb_y"] = lv_obj_get_y(wifiKb);
+    doc["kb_w"] = lv_obj_get_width(wifiKb);
+    doc["kb_h"] = lv_obj_get_height(wifiKb);
+    doc["kb_hidden"] = lv_obj_has_flag(wifiKb, LV_OBJ_FLAG_HIDDEN);
+    doc["kb_opa"] = (int)lv_obj_get_style_opa(wifiKb, LV_PART_MAIN);
+    doc["kb_bg_opa"] = (int)lv_obj_get_style_bg_opa(wifiKb, LV_PART_MAIN);
+    doc["kb_children"] = lv_obj_get_child_cnt(wifiKb);
+    doc["kb_ta"] = (lv_keyboard_get_textarea(wifiKb) == wifiPass);
+    doc["kb_scr_w"] = (scrWifi ? lv_obj_get_width(scrWifi) : 0);
+    doc["kb_scr_h"] = (scrWifi ? lv_obj_get_height(scrWifi) : 0);
+  }
+  lv_mem_monitor_t mon;
+  lv_mem_monitor(&mon);
+  doc["lv_mem_free"] = mon.free_size;
+  doc["lv_mem_biggest"] = mon.free_biggest_size;
+  doc["lv_mem_used_pct"] = mon.used_pct;
+  doc["lv_mem_frag_pct"] = mon.frag_pct;
+  String out;
+  serializeJson(doc, out);
+  return out;
+}
+
+void uiLoop() {
+  imagesLoop();
+
+  static uint32_t lastSec = 0;
+  if (millis() - lastSec >= 1000) {
+    lastSec = millis();
+    updateClock();
+    if (uiViewerActive()) {
+      int n = imagesCount();
+      if (viewerIndex) lv_label_set_text_fmt(viewerIndex, "%d/%d", imagesCurrent() + 1, n);
+      if (viewerPlay) {
+        lv_obj_t* l = lv_obj_get_child(viewerPlay, 0);
+        if (l) lv_label_set_text(l, imagesIsPlaying() ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+      }
+    }
+  }
+
+  if (g_weatherDirty) { g_weatherDirty = false; updateWeather(); }
+  if (g_cryptoDirty)  { g_cryptoDirty = false; updateCrypto(); }
+
+  static bool ntpReady = false;
+  if (!ntpReady && std::time(nullptr) > 1600000000) {
+    ntpReady = true;
+    g_weatherDirty = true;
+    g_cryptoDirty = true;
+  }
+
+  if (scrWifi && lv_scr_act() == scrWifi) {
+    if (wifiKb) lv_obj_clear_flag(wifiKb, LV_OBJ_FLAG_HIDDEN);
+    wifiUpdateStatus();
+  }
+
+  if (toast && toastUntil && millis() > toastUntil) {
+    lv_obj_add_flag(toast, LV_OBJ_FLAG_HIDDEN);
+    toastUntil = 0;
+  }
+}
