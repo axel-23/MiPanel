@@ -104,7 +104,7 @@ la grafica se redibuja con el fondo y la rejilla nuevos.
 - La previsión muestra los **3 días siguientes**, sin incluir el día actual.
 - Ciudad por defecto: **San Salvador**.
 - La barra superior no lleva engranaje: Ajustes está en el dock.
-- El botón superior derecho muestra el tema actual y alterna oscuro/claro.
+- El tema se cambia solo desde **Ajustes > Interfaz**.
 
 ### WiFi
 

@@ -80,7 +80,6 @@ static uint32_t  s_screenAt = 0;
 static lv_obj_t* timeLabel = nullptr;
 static lv_obj_t* cityBar = nullptr;
 static lv_obj_t* wifiBar = nullptr;
-static lv_obj_t* topThemeBtn = nullptr;
 
 static lv_obj_t* wxCity = nullptr;
 static lv_obj_t* wxTemp = nullptr;
@@ -850,10 +849,6 @@ static void updateSettings() {
     lv_obj_t* l = lv_obj_get_child(settingsTheme, 0);
     if (l) lv_label_set_text(l, s_lightTheme ? "Tema: Claro" : "Tema: Oscuro");
   }
-  if (topThemeBtn) {
-    lv_obj_t* l = lv_obj_get_child(topThemeBtn, 0);
-    if (l) lv_label_set_text(l, s_lightTheme ? "Claro" : "Oscuro");
-  }
 }
 
 /* ---------------- build main screen ---------------- */
@@ -867,8 +862,7 @@ static void buildMainScreen() {
   lv_obj_set_style_border_width(bar, 0, 0);
   timeLabel = mkLabel(bar, "--:--", &lv_font_montserrat_16, C_TEXT, 8, 4, 92, 26);
   cityBar = mkLabel(bar, "MiPanel", &lv_font_montserrat_16, C_MUTED, 100, 4, 180, 26, LV_TEXT_ALIGN_CENTER);
-  wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_14, C_MUTED, 282, 6, 118, 22, LV_TEXT_ALIGN_RIGHT);
-  topThemeBtn = mkButton(bar, "Oscuro", 404, 2, 72, 30, cbTheme, nullptr);
+  wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_14, C_MUTED, 282, 6, 194, 22, LV_TEXT_ALIGN_RIGHT);
 
   lv_obj_t* content = lv_obj_create(scrMain);
   lv_obj_set_pos(content, 0, 34);

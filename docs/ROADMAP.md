@@ -75,9 +75,10 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Corregidos: "1 moneda", ayuda de Imagenes, bordes del tema claro, etiquetas del visor, horas 24H y bloque "Ir a" redundante.
 - [x] Prevision: 3 dias siguientes sin repetir hoy; mas separacion sobre las tarjetas.
 - [x] Ciudad por defecto San Salvador.
-- [x] Barra superior sin engranaje; el boton de tema ocupa ese lugar y Ajustes queda en el dock.
+- [x] Barra superior limpia: sin engranaje ni boton de tema; Ajustes queda en el dock y el tema en Ajustes > Interfaz.
 - [x] Web separada en HTML, CSS y JS (`webui_html.h`, `webui_css.h`, `webui_js.h`).
-- [ ] Validar el detalle de cripto con un toque real (no hay inyeccion tactil remota).
+- [x] Detalle de cripto implementado (render, historial y boton volver).
+- [ ] Confirmar el detalle de cripto con un toque fisico en la placa; no se puede inyectar desde remoto.
 
 ### Correcciones relevantes
 
@@ -123,6 +124,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - El volumen de CoinGecko es una aproximacion visual, no el volumen por intervalo exacto de CoinMarketCap.
 - El panel web y OTA no tienen autenticacion; usar solo en red local.
 - La placa puede reiniciarse bajo carga intensa si la alimentacion USB es justa.
+- La confirmacion tactil del detalle de cripto requiere tocar la placa; no hay inyeccion remota.
 
 ## Siguiente paso recomendado
 
