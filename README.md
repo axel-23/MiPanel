@@ -147,7 +147,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 
 - Formatos: `.jpg`, `.jpeg`, `.png`, `.gif`.
 - Se guardan en `/images` de LittleFS (~10 MB).
-- Recomendado 480x480. Las JPEG grandes se reducen; PNG/GIF se centran y recortan.
+- Recomendado 480x480. Las JPEG grandes se reducen; PNG/GIF se centran y recortan. Los GIF de hasta 2048 px de ancho se decodifican (se recorta el centro a 480x480).
 - Los GIF se componen frame a frame (transparencia y disposal) y se vuelcan al panel sincronizados con VSYNC.
 - Visor: anterior / play-pausa / siguiente / atras.
 - Los controles del visor se ocultan solos a los 2,5 s; un toque sobre la imagen los vuelve a mostrar.
@@ -216,5 +216,5 @@ La configuracion real se guarda en `/config.json` y se edita desde la web.
 - [LVGL](https://lvgl.io) 8.3.9 (MIT).
 - [Arduino_GFX](https://github.com/moononournation/Arduino_GFX) 1.2.9 (MIT), con parche local.
 - [ArduinoJson](https://arduinojson.org) 6.17.2 (MIT).
-- [JPEGDEC](https://github.com/bitbank2/JPEGDEC), [PNGdec](https://github.com/bitbank2/PNGdec), [AnimatedGIF](https://github.com/bitbank2/AnimatedGIF) (Apache-2.0).
+- [JPEGDEC](https://github.com/bitbank2/JPEGDEC), [PNGdec](https://github.com/bitbank2/PNGdec), [AnimatedGIF](https://github.com/bitbank2/AnimatedGIF) (Apache-2.0). AnimatedGIF con `MAX_WIDTH` ampliado a 2048.
 - Driver `Touch_GT911` del fabricante.

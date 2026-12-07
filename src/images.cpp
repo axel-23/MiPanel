@@ -251,7 +251,21 @@ static bool showGif(uint8_t* data, uint32_t size, const String& name) {
   if (!s_gif) return false;
   s_gif->begin(LITTLE_ENDIAN_PIXELS);
   if (!s_gif->open(data, size, gifDrawCB)) {
-    Serial.printf("[IMG] GIF open error %s\n", name.c_str());
+    int err = s_gif->getLastError();
+    const char* why = "?";
+    switch (err) {
+      case GIF_DECODE_ERROR: why = "decode"; break;
+      case GIF_TOO_WIDE: why = "too wide"; break;
+      case GIF_INVALID_PARAMETER: why = "param"; break;
+      case GIF_UNSUPPORTED_FEATURE: why = "unsupported"; break;
+      case GIF_FILE_NOT_OPEN: why = "not open"; break;
+      case GIF_EARLY_EOF: why = "early eof"; break;
+      case GIF_EMPTY_FRAME: why = "empty frame"; break;
+      case GIF_BAD_FILE: why = "bad file"; break;
+      case GIF_ERROR_MEMORY: why = "memory"; break;
+      default: break;
+    }
+    Serial.printf("[IMG] GIF open error %s (err=%d %s)\n", name.c_str(), err, why);
     delete s_gif;
     s_gif = nullptr;
     return false;

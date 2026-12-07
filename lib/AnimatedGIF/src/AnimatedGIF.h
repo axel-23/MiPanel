@@ -64,11 +64,10 @@
 #define MAX_CODE_SIZE 12
 
 #define MAX_COLORS 256
-#ifdef __LINUX__
+// MiPanel: permitir GIF mas anchos que la pantalla (se recortan al pintar).
+// diamond.gif/minecraftdiamond.gif son 594x594. 2048 cubre GIF de hasta 2K;
+// ucLineBuf ocupa 2048 bytes en vez de 480 (+1568 bytes en el objeto).
 #define MAX_WIDTH 2048
-#else
-#define MAX_WIDTH 480
-#endif // __LINUX__
 #define LZW_BUF_SIZE (6*MAX_CHUNK_SIZE)
 #define LZW_HIGHWATER (4*MAX_CHUNK_SIZE)
 // This buffer is used to store the pixel sequence in reverse order
