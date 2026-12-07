@@ -123,6 +123,9 @@ static void handleStatus() {
   DynamicJsonDocument doc(6144);
   doc["version"] = MP_VERSION;
   doc["uptime"] = mpUptime();
+  configLock();
+  doc["brightness"] = g_cfg.brightness;
+  configUnlock();
   doc["frame_count"] = displayFrameCount();
   doc["heap"] = ESP.getFreeHeap();
   doc["heap_largest"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -419,7 +422,8 @@ static void handleUpload() {
     uiToast("Guardando imagen...");
     lv_refr_now(NULL);
     delay(120);
-    digitalWrite(GFX_BL, LOW);
+    uint8_t prevBr = displayGetBrightness();
+    displaySetBrightness(0);
     delay(20);
     LittleFS.mkdir(IMG_DIR);
     String path = String(IMG_DIR) + "/" + s_uploadName;
@@ -442,7 +446,7 @@ static void handleUpload() {
       }
       f.close();
     }
-    digitalWrite(GFX_BL, HIGH);
+    displaySetBrightness(prevBr);
     s_uploadOk = ok;
     if (ok) {
       s_lastUploadError = "";
@@ -681,6 +685,23 @@ static void handleWifiScanResult() {
   sendJson(200, "{\"ok\":true,\"running\":true}");
 }
 
+static void handleBrightness() {
+  int v = server.arg("v").toInt();
+  if (v < 5) v = 5;
+  if (v > 100) v = 100;
+  displaySetBrightness((uint8_t)v);
+  configLock();
+  g_cfg.brightness = (uint8_t)v;
+  configUnlock();
+  if (server.hasArg("save") && server.arg("save").toInt() != 0) configSave();
+  DynamicJsonDocument doc(128);
+  doc["ok"] = true;
+  doc["brightness"] = v;
+  String out;
+  serializeJson(doc, out);
+  sendJson(200, out);
+}
+
 static void handleWifiPost() {
   String body = server.arg("plain");
   DynamicJsonDocument doc(512);
@@ -742,6 +763,7 @@ void webuiBegin() {
   server.on("/api/wifi", HTTP_POST, handleWifiPost);
   server.on("/api/wifi/scan", HTTP_GET, handleWifiScan);
   server.on("/api/wifi/scan/result", HTTP_GET, handleWifiScanResult);
+  server.on("/api/brightness", HTTP_GET, handleBrightness);
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/favicon.ico", HTTP_GET, []() { server.send(204, "text/plain", ""); });
   server.onNotFound(handleNotFound);

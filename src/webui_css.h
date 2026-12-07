@@ -137,6 +137,18 @@ select{padding-right:26px}
 .file-btn:hover{border-color:var(--line2);transform:translateY(-1px)}
 .file-btn .ic{color:var(--accent)}
 .file-info{color:var(--muted);font-size:11px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.range-row{display:flex;align-items:center;gap:10px;margin-top:8px}
+.range-row input[type=range]{flex:1}
+#brightnessVal{width:44px;text-align:right;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{height:28px;padding:0;border:0;border-radius:99px;background:transparent;accent-color:var(--accent);cursor:pointer}
+input[type=range]:focus{box-shadow:none}
+html{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.42) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(148,163,184,.38);border:2px solid transparent;border-radius:99px;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(148,163,184,.6);background-clip:padding-box}
+::-webkit-scrollbar-thumb:active{background:rgba(34,211,238,.55);background-clip:padding-box}
+::-webkit-scrollbar-corner{background:transparent}
 .coin-picker{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .coin-chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(148,163,184,.05);color:var(--muted);font-size:11px;cursor:pointer;transition:.18s}
 .coin-chip:hover{border-color:var(--line2);color:var(--text)}

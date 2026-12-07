@@ -14,6 +14,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Inputs de archivo personalizados en Imagenes y Firmware, con nombre y tamano del archivo elegido.
 - Motivo del ultimo reset en Ajustes (`reset_reason`).
 - Progreso de subida por bytes en Imagenes y Firmware, con estado "Guardando en flash" y botones bloqueados durante la subida.
+- Brillo de pantalla ajustable desde Ajustes del panel y de la web (PWM en GPIO 38, persistente).
+- Scrollbars del panel web con estilo Aurora (WebKit/Chromium y Firefox).
 
 ### Fixed
 

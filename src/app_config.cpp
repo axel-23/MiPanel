@@ -2,6 +2,7 @@
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <math.h>
+#include "display.h"
 
 AppConfig g_cfg;
 SemaphoreHandle_t g_cfgMutex = nullptr;
@@ -54,6 +55,8 @@ static void sanitizeConfig() {
     }
   }
   if (g_cfg.utcOffset < -12 * 3600 || g_cfg.utcOffset > 14 * 3600) g_cfg.utcOffset = DEF_UTC_OFFSET;
+  if (g_cfg.brightness < 5)   g_cfg.brightness = 5;
+  if (g_cfg.brightness > 100) g_cfg.brightness = 100;
 }
 
 bool configLoad() {
@@ -82,6 +85,7 @@ bool configLoad() {
   if (doc.containsKey("utcOffset"))   g_cfg.utcOffset = doc["utcOffset"].as<int32_t>();
   if (doc.containsKey("tzName"))      g_cfg.tzName = doc["tzName"].as<String>();
   if (doc.containsKey("lightTheme"))  g_cfg.lightTheme = doc["lightTheme"].as<bool>();
+  if (doc.containsKey("brightness")) g_cfg.brightness = doc["brightness"].as<uint8_t>();
   sanitizeConfig();
   return true;
 }
@@ -107,6 +111,7 @@ String configJson() {
   doc["utcOffset"] = g_cfg.utcOffset;
   doc["tzName"] = g_cfg.tzName;
   doc["lightTheme"] = g_cfg.lightTheme;
+  doc["brightness"] = g_cfg.brightness;
   String out;
   serializeJson(doc, out);
   configUnlock();
@@ -131,6 +136,7 @@ bool configSave() {
   doc["utcOffset"] = g_cfg.utcOffset;
   doc["tzName"] = g_cfg.tzName;
   doc["lightTheme"] = g_cfg.lightTheme;
+  doc["brightness"] = g_cfg.brightness;
   configUnlock();
 
   File f = LittleFS.open(CONFIG_FILE, "w");
@@ -159,7 +165,10 @@ bool configApplyJson(const String& json) {
   if (doc.containsKey("utcOffset"))  g_cfg.utcOffset = doc["utcOffset"].as<int32_t>();
   if (doc.containsKey("tzName"))     g_cfg.tzName = doc["tzName"].as<String>();
   if (doc.containsKey("lightTheme")) g_cfg.lightTheme = doc["lightTheme"].as<bool>();
+  if (doc.containsKey("brightness")) g_cfg.brightness = doc["brightness"].as<uint8_t>();
   sanitizeConfig();
+  uint8_t br = g_cfg.brightness;
   configUnlock();
+  displaySetBrightness(br);
   return configSave();
 }

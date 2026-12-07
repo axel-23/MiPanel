@@ -127,7 +127,7 @@ Diseno **Aurora** con sidebar en escritorio, navegacion superior en pantallas es
 - **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP), mercado actual y confirmacion de actualizacion. La API gratuita limita peticiones: la web cachea 2 minutos y la placa espacia las descargas de historico.
 - **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
 - **Firmware OTA**: ver version, particion activa, slot siguiente y subir un `.bin`.
-- **Ajustes**: WiFi, tema de la pantalla, rotacion de pantallas/imagenes, estado del sistema y reinicio.
+- **Ajustes**: WiFi, tema de la pantalla, brillo, rotacion de pantallas/imagenes, estado del sistema y reinicio.
 
 La web no tiene autenticacion: usala solo en tu red local y no expongas el puerto 80 a Internet. La subida OTA tampoco esta autenticada.
 
@@ -176,6 +176,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/theme?light=0|1` | cambiar el tema de la pantalla (persistente) |
 | GET | `/api/history?id=...&r=0..3` | historico de precio y volumen (64 puntos) para la web |
 | GET | `/api/screenshot` | generar captura en PSRAM (sin escribir flash) |
+| GET | `/api/brightness?v=5..100[&save=1]` | cambiar el brillo; `save=1` lo persiste |
 | GET | `/screenshot.bmp` | descargar la captura actual (se genera al pedirla) |
 | GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |
 | GET | `/api/debug` | informacion de depuracion |
@@ -199,6 +200,7 @@ La configuracion real se guarda en `/config.json` y se edita desde la web.
 - El panel RGB usa **un unico framebuffer en PSRAM**. Los GIF se vuelcan directamente al panel entre las barras del visor y sincronizados con el callback de frame del LCD para evitar tearing.
 - La escritura en flash bloquea PSRAM; por eso las subidas se guardan primero en PSRAM y la flash se escribe con la retroiluminacion apagada.
 - La captura de pantalla se genera en PSRAM y se sirve en streaming: no escribe en LittleFS (antes eran 691 KB y ~8 s de flash, con riesgo de reinicio por consumo).
+- El brillo usa PWM (LEDC) en GPIO 38. Las subidas lo apagan temporalmente para evitar tearing y lo restauran al terminar.
 - `Arduino_GFX` esta parcheado en `lib/` con `setFrameDoneCallback()` para la sincronizacion VSYNC.
 - La UI usa texto ASCII en pantalla: las fuentes Montserrat incluidas solo traen ASCII + simbolos.
 - OTA dual app0/app1; el slot inactivo se sobrescribe en cada subida.

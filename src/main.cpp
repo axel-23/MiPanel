@@ -22,6 +22,9 @@
 
 /* ---------------- display ---------------- */
 #define GFX_BL_PIN 38
+#define BL_LEDC_CH 7
+#define BL_LEDC_FREQ 5000
+#define BL_LEDC_RES 8
 Arduino_ESP32RGBPanel* bus = new Arduino_ESP32RGBPanel(
     39 /* CS */, 48 /* SCK */, 47 /* SDA */,
     18 /* DE */, 17 /* VSYNC */, 16 /* HSYNC */, 21 /* PCLK */,
@@ -46,6 +49,16 @@ void displayDrawBitmap(int x, int y, int w, int h, const uint16_t* data) {
 }
 
 uint32_t displayFrameCount() { return s_frameDone; }
+
+static uint8_t s_brightness = 100;
+
+void displaySetBrightness(uint8_t percent) {
+  if (percent > 100) percent = 100;
+  s_brightness = percent;
+  ledcWrite(BL_LEDC_CH, ((uint32_t)percent * 255 + 50) / 100);
+}
+
+uint8_t displayGetBrightness() { return s_brightness; }
 
 /* ---------------- touch ---------------- */
 Touch_GT911 ts(TOUCH_SDA, TOUCH_SCL, TOUCH_INT, TOUCH_RST, SCREEN_W, SCREEN_H);
@@ -104,8 +117,9 @@ static void displayBegin() {
   gfx->begin(16000000);
   bus->setFrameDoneCallback(onFrameDone, nullptr);
   gfx->fillScreen(BLACK);
-  pinMode(GFX_BL_PIN, OUTPUT);
-  digitalWrite(GFX_BL_PIN, HIGH);
+  ledcSetup(BL_LEDC_CH, BL_LEDC_FREQ, BL_LEDC_RES);
+  ledcAttachPin(GFX_BL_PIN, BL_LEDC_CH);
+  displaySetBrightness(100);
 
   lv_init();
 
@@ -237,6 +251,10 @@ void setup() {
   imagesBegin();
 
   displayBegin();
+  configLock();
+  uint8_t bright = g_cfg.brightness;
+  configUnlock();
+  displaySetBrightness(bright);
 
   wifiBegin();
   weatherBegin();
