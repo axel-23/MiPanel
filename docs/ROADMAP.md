@@ -1,7 +1,7 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-06**  
-Rama activa: **`feat/ui-aurora`** (`fc28929`)  
+Rama activa: **`feat/ui-aurora`** (`8763cb7`)  
 Base estable: **`main`** (`4831df6`, tag `v1.1.0`)
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
