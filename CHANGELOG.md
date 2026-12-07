@@ -28,6 +28,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Cripto reintentaba CoinGecko cada 3 s si fallaba; ahora respeta el intervalo configurado.
 - Se elimina la captura antigua de LittleFS al arrancar (libera ~691 KB).
 - En Imagenes (web y pantalla), el tamano de cada archivo va en una columna fija y queda alineado aunque cambie el nombre.
+- Brillo: el PWM lineal hacia que el 70 % se viera casi apagado; ahora usa una curva perceptual (70 % ≈ 81 % de PWM) y el slider del panel es mas fino (track 6 px, knob 12 px).
 - `diamond.gif` y `minecraftdiamond.gif` (594x594) fallaban con "Error al decodificar": AnimatedGIF limitaba el ancho a 480 px. Ahora admite hasta 2048 px y se registra el codigo de error del decoder.
 - Las franjas superior/inferior del GIF se quedaban congeladas al ocultarse los controles del visor; ahora se vuelca el canvas completo. La captura de pantalla lee el framebuffer real del panel e incluye los GIF.
 
