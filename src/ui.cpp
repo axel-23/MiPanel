@@ -796,14 +796,31 @@ static void buildSettingsPage(lv_obj_t* page) {
 
   mkLabel(act, "Brillo", &lv_font_montserrat_14, C_TEXT, 12, 68, 60, 20);
   settingsBrightVal = mkLabel(act, "100%", &lv_font_montserrat_12, C_MUTED, 386, 68, 50, 20, LV_TEXT_ALIGN_RIGHT);
+
+  // Track fino decorativo; el slider va encima con el fondo transparente y
+  // padding vertical para que el relleno tambien mida 6 px.
+  lv_obj_t* btrack = lv_obj_create(act);
+  lv_obj_set_pos(btrack, 78, 75);
+  lv_obj_set_size(btrack, 300, 6);
+  lv_obj_set_style_bg_color(btrack, lv_color_hex(C_PANEL2), 0);
+  lv_obj_set_style_bg_opa(btrack, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(btrack, 0, 0);
+  lv_obj_set_style_radius(btrack, 99, 0);
+  lv_obj_set_style_pad_all(btrack, 0, 0);
+  lv_obj_clear_flag(btrack, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(btrack, LV_OBJ_FLAG_CLICKABLE);
+
   settingsBrightness = lv_slider_create(act);
-  lv_obj_set_pos(settingsBrightness, 78, 68);
-  lv_obj_set_size(settingsBrightness, 300, 20);
+  lv_obj_set_pos(settingsBrightness, 78, 72);
+  lv_obj_set_size(settingsBrightness, 300, 12);
   lv_slider_set_range(settingsBrightness, 5, 100);
-  lv_obj_set_style_bg_color(settingsBrightness, lv_color_hex(C_PANEL2), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(settingsBrightness, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_set_style_radius(settingsBrightness, 99, LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(settingsBrightness, LV_OPA_TRANSP, LV_PART_MAIN);
+  lv_obj_set_style_border_width(settingsBrightness, 0, LV_PART_MAIN);
+  lv_obj_set_style_shadow_width(settingsBrightness, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_top(settingsBrightness, 3, LV_PART_MAIN);
+  lv_obj_set_style_pad_bottom(settingsBrightness, 3, LV_PART_MAIN);
   lv_obj_set_style_bg_color(settingsBrightness, lv_color_hex(C_ACCENT), LV_PART_INDICATOR);
+  lv_obj_set_style_radius(settingsBrightness, 99, LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(settingsBrightness, lv_color_hex(C_ACCENT), LV_PART_KNOB);
   lv_obj_set_style_border_width(settingsBrightness, 0, LV_PART_KNOB);
   configLock();

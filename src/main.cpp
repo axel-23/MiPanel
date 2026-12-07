@@ -7,6 +7,7 @@
 #include <esp_heap_caps.h>
 #include <esp_system.h>
 #include <string.h>
+#include <math.h>
 
 #include "config.h"
 #include "app_config.h"
@@ -55,7 +56,13 @@ static uint8_t s_brightness = 100;
 void displaySetBrightness(uint8_t percent) {
   if (percent > 100) percent = 100;
   s_brightness = percent;
-  ledcWrite(BL_LEDC_CH, ((uint32_t)percent * 255 + 50) / 100);
+  // El PWM lineal se percibe demasiado oscuro en valores medios: 70 % daba
+  // 70 % de duty y parecia casi apagado. La curva 0.6 hace 70 % -> ~81 %.
+  uint32_t duty = 0;
+  if (percent > 0) {
+    duty = (uint32_t)(255.0f * powf((float)percent / 100.0f, 0.6f) + 0.5f);
+  }
+  ledcWrite(BL_LEDC_CH, duty);
 }
 
 uint8_t displayGetBrightness() { return s_brightness; }

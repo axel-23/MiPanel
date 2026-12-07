@@ -96,7 +96,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Panel web: captura en PSRAM (sin escrituras flash), guardas contra polling solapado y backoff de cripto.
 - [x] UI web: inputs de archivo personalizados y selector de monedas populares (max. 5, con orden).
 - [x] Progreso de subida por bytes en imagenes/firmware, con estado de guardado en flash y boton bloqueado.
-- [x] Brillo de pantalla con PWM (GPIO 38) desde Ajustes del panel y de la web, persistente.
+- [x] Brillo de pantalla con PWM (GPIO 38) desde Ajustes del panel y de la web, persistente; curva perceptual y slider fino (track 6 px).
 - [x] Scrollbars web con estilo Aurora (Chromium/WebKit y Firefox).
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.

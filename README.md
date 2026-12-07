@@ -200,7 +200,7 @@ La configuracion real se guarda en `/config.json` y se edita desde la web.
 - El panel RGB usa **un unico framebuffer en PSRAM**. Los GIF se vuelcan directamente al panel entre las barras del visor y sincronizados con el callback de frame del LCD para evitar tearing.
 - La escritura en flash bloquea PSRAM; por eso las subidas se guardan primero en PSRAM y la flash se escribe con la retroiluminacion apagada.
 - La captura de pantalla se genera en PSRAM y se sirve en streaming: no escribe en LittleFS (antes eran 691 KB y ~8 s de flash, con riesgo de reinicio por consumo).
-- El brillo usa PWM (LEDC) en GPIO 38. Las subidas lo apagan temporalmente para evitar tearing y lo restauran al terminar.
+- El brillo usa PWM (LEDC) en GPIO 38 con curva perceptual (0.6). Las subidas lo apagan temporalmente para evitar tearing y lo restauran al terminar.
 - `Arduino_GFX` esta parcheado en `lib/` con `setFrameDoneCallback()` para la sincronizacion VSYNC.
 - La UI usa texto ASCII en pantalla: las fuentes Montserrat incluidas solo traen ASCII + simbolos.
 - OTA dual app0/app1; el slot inactivo se sobrescribe en cada subida.
