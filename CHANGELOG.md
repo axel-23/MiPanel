@@ -6,6 +6,23 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Added
+
+- Busqueda de redes WiFi en la web (`/api/wifi/scan` + `/api/wifi/scan/result`) con selector de redes, senal y tipo de seguridad; sondeo y cache para sobrevivir al corte del AP durante el escaneo.
+- La pantalla tactil de WiFi busca redes automaticamente al abrirse.
+
+### Fixed
+
+- La pantalla WiFi no listaba redes cuando habia un intento de conexion STA en curso: el escaneo ahora es asincrono, cancela el intento, lo reanuda despues y distingue "sin redes" de error.
+- La web de configuracion cargaba lenta con el AP activo: los reintentos STA usan espera creciente y se pausan mientras hay un cliente conectado al AP.
+- El estado de la pantalla WiFi ya no se reescribe cada ciclo (el mensaje de busqueda se mantenia oculto).
+- El panel web muestra el estado real de WiFi y la version del firmware en las tarjetas.
+
+### Changed
+
+- `platformio.ini` ya no fija `upload_port = COM5`; el puerto se detecta solo en Linux y Windows.
+- Compilacion en Linux: `ESP.h` pasa a `Esp.h` (el sistema de archivos distingue mayusculas).
+
 ## [1.2.0] - 2026-12-06
 
 ### Added

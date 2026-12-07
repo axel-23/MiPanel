@@ -20,7 +20,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - Rotacion automatica de pantallas e imagenes.
 - OTA dual app0/app1 desde la web.
 - Grafica de cripto en pantalla y web, con 24H / 7D / 30D / 1A y volumen.
-- WiFi con reconexion automatica y reintentos.
+- WiFi con reconexion automatica, espera creciente y reintentos pausados mientras hay un cliente en el AP.
 
 ## Hecho
 
@@ -88,6 +88,9 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Historicos de web y pantalla separados; pueden usar rangos distintos.
 - [x] Peticiones de historico espaciadas 8 s y reintentos con espera.
 - [x] WiFi arranca solo tras OTA/reinicio usando credenciales guardadas.
+- [x] Escaneo WiFi asincrono en pantalla y web; ya no falla cuando la red guardada no esta cerca.
+- [x] Web de configuracion fluida con el AP activo: reintentos STA con espera creciente y pausa con cliente AP.
+- [x] Compilacion en Linux (`Esp.h`) y puerto serie multiplataforma.
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
 

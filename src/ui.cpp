@@ -1,7 +1,7 @@
 #include "ui.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include <ESP.h>
+#include <Esp.h>
 #include <esp_heap_caps.h>
 #include <ctime>
 #include "config.h"
@@ -146,6 +146,8 @@ static lv_obj_t* wifiSelected = nullptr;
 static String    s_selSsid;
 static String    s_scanSsid[16];
 static int       s_scanCount = 0;
+static bool      s_scanPolling = false;
+static uint32_t  s_statusHoldUntil = 0;
 
 static lv_obj_t* toast = nullptr;
 static uint32_t  toastUntil = 0;
@@ -391,6 +393,7 @@ static void cbWifiNet(lv_event_t* e) {
   if (idx < 0 || idx >= s_scanCount) return;
   s_selSsid = s_scanSsid[idx];
   if (wifiSelected) lv_label_set_text_fmt(wifiSelected, "Red: %s", s_selSsid.c_str());
+  if (wifiPass) lv_textarea_set_text(wifiPass, "");
   wifiShowKeyboard();
 }
 
@@ -405,6 +408,7 @@ static void cbWifiConnect(lv_event_t*) {
 }
 
 static void cbWifiClose(lv_event_t*) {
+  s_scanPolling = false;
   s_screenAt = millis();
   if (scrMain) lv_scr_load_anim(scrMain, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0, false);
 }
@@ -985,9 +989,6 @@ static void cbViewerTap(lv_event_t*) {
 }
 
 /* ---------------- build wifi screen ---------------- */
-static void wifiRefreshList();
-
-static void cbWifiScan(lv_event_t*) { wifiRefreshList(); }
 
 static void wifiUpdateStatus() {
   if (!wifiStatus) return;
@@ -997,15 +998,12 @@ static void wifiUpdateStatus() {
                         wifiApSsid().c_str());
 }
 
-static void wifiRefreshList() {
+static void wifiListFill(int n) {
   if (!wifiList) return;
   lv_obj_clean(wifiList);
   s_scanCount = 0;
-  if (wifiStatus) lv_label_set_text(wifiStatus, "Buscando redes...");
-  lv_refr_now(NULL);
-  int n = wifiScan();
   for (int i = 0; i < n && s_scanCount < 16; i++) {
-    String ssid = wifiScanSSID(i);
+    String ssid = wifiScanCachedSSID(i);
     if (ssid.length() == 0) continue;
     s_scanSsid[s_scanCount] = ssid;
     int idx = s_scanCount++;
@@ -1019,15 +1017,56 @@ static void wifiRefreshList() {
     lv_obj_set_style_pad_all(b, 0, 0);
     lv_obj_add_event_cb(b, cbWifiNet, LV_EVENT_CLICKED, (void*)(intptr_t)idx);
     lv_obj_t* l = lv_label_create(b);
-    lv_label_set_text_fmt(l, "%s   %d dBm", ssid.c_str(), (int)wifiScanRSSI(i));
+    lv_label_set_text_fmt(l, "%s   %d dBm", ssid.c_str(), (int)wifiScanCachedRSSI(i));
     lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(l, lv_color_hex(C_TEXT), 0);
     lv_obj_align(l, LV_ALIGN_LEFT_MID, 12, 0);
   }
-  if (s_scanCount == 0 && wifiStatus) lv_label_set_text(wifiStatus, "No se encontraron redes");
-  else wifiUpdateStatus();
-  lv_refr_now(NULL);
 }
+
+/* El escaneo lo gestiona wifi_manager en segundo plano (wifiLoop). Antes era
+   bloqueante y, si habia un intento de conexion STA en curso, el driver
+   devolvia error y la lista quedaba vacia. */
+static void wifiStartScan(bool force) {
+  if (!wifiList || s_scanPolling) return;
+  lv_obj_clean(wifiList);
+  s_scanCount = 0;
+  if (!force && wifiScanCacheFresh(15000)) {
+    wifiListFill(wifiScanCachedCount());
+    if (wifiStatus) lv_label_set_text_fmt(wifiStatus, "%d redes encontradas. Toca una y escribe la clave.", s_scanCount);
+    s_statusHoldUntil = millis() + 4000;
+    return;
+  }
+  if (wifiStatus) lv_label_set_text(wifiStatus, "Buscando redes...");
+  if (wifiScanState() == MP_WIFI_SCAN_RUNNING) {
+    // Ya hay un escaneo en curso (por ejemplo, abierto desde la web).
+    s_scanPolling = true;
+  } else if (wifiScanStart()) {
+    s_scanPolling = true;
+  } else if (wifiStatus) {
+    lv_label_set_text(wifiStatus, "No se pudo buscar. Pulsa Buscar de nuevo.");
+  }
+}
+
+static void wifiScanTick() {
+  if (!s_scanPolling) return;
+  int st = wifiScanState();
+  if (st == MP_WIFI_SCAN_RUNNING) return;
+  s_scanPolling = false;
+  if (st != MP_WIFI_SCAN_DONE) {
+    if (wifiStatus) lv_label_set_text(wifiStatus, "Error al buscar redes. Pulsa Buscar.");
+    s_statusHoldUntil = millis() + 4000;
+    return;
+  }
+  wifiListFill(wifiScanCachedCount());
+  if (wifiStatus) {
+    if (s_scanCount == 0) lv_label_set_text(wifiStatus, "No se encontraron redes. Pulsa Buscar.");
+    else lv_label_set_text_fmt(wifiStatus, "%d redes encontradas. Toca una y escribe la clave.", s_scanCount);
+    s_statusHoldUntil = millis() + 4000;
+  }
+}
+
+static void cbWifiScan(lv_event_t*) { wifiStartScan(true); }
 
 static void buildWifiScreen() {
   scrWifi = lv_obj_create(NULL);
@@ -1442,7 +1481,7 @@ void uiShowWifi() {
   lv_scr_load(scrWifi);
   lv_refr_now(NULL);
   wifiUpdateStatus();
-  wifiRefreshList();
+  wifiStartScan(false);
   wifiShowKeyboard();
 }
 
@@ -1618,7 +1657,12 @@ void uiLoop() {
 
   if (scrWifi && lv_scr_act() == scrWifi) {
     if (wifiKb) lv_obj_clear_flag(wifiKb, LV_OBJ_FLAG_HIDDEN);
-    wifiUpdateStatus();
+    wifiScanTick();
+    static uint32_t lastWifiStatus = 0;
+    if (!s_scanPolling && millis() >= s_statusHoldUntil && millis() - lastWifiStatus >= 1000) {
+      lastWifiStatus = millis();
+      wifiUpdateStatus();
+    }
   }
 
   if (toast && toastUntil && millis() > toastUntil) {
