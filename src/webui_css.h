@@ -127,8 +127,9 @@ select{padding-right:26px}
 .chart-foot{display:flex;justify-content:space-between;gap:10px;margin-top:7px;color:var(--muted);font-size:9.5px}
 @media(max-width:640px){.chart-wrap{height:220px}.chart-tools select{max-width:110px}}
 .file{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
-.file span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.file button{height:28px;padding:0 8px;font-size:10px}
+.file .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .fsize{flex:0 0 88px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.file button{height:28px;min-width:56px;padding:0 8px;font-size:10px}
 .file-picker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border:1px dashed var(--line);border-radius:12px;background:rgba(148,163,184,.035)}
 .file-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .file-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:rgba(148,163,184,.06);color:var(--text);font-size:11.5px;font-weight:650;cursor:pointer;transition:.18s}
