@@ -100,6 +100,7 @@ select{padding-right:26px}
 .btn:hover{border-color:var(--line2);transform:translateY(-1px)}
 .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#04222a;box-shadow:0 10px 24px rgba(34,211,238,.20)}
 .btn.danger{color:var(--red);border-color:rgba(251,113,133,.24);background:rgba(251,113,133,.06)}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
 .status{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px}
 .status b{color:var(--muted);font-weight:500}
 .status span{color:var(--text);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
