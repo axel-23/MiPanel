@@ -2,6 +2,8 @@
 
 Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima, criptomonedas y galeria de imagenes.
 
+> Estado actual y pendientes: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 - **Clima** actual + prevision de 3 dias (Open-Meteo, sin API key).
 - **Criptomonedas** con precio y variacion 24 h (CoinGecko).
 - **Cripto con grafica**: 24H / 7D / 30D / 1A, max/min y cambio del periodo. Con varias monedas, toca una fila para abrir su detalle y volver con la flecha. La grafica usa linea verde/roja, relleno degradado, referencia del precio inicial y barras de volumen.
@@ -46,6 +48,7 @@ MiPanel/
   src/webui_html.h        panel web Aurora (HTML/CSS/JS embebido)
   lib/                    librerias locales (Arduino_GFX parcheado, decoders, etc.)
   docs/
+    ROADMAP.md            estado, hecho, pendiente y fuera de alcance
     ARCHITECTURE.md       diseno interno y flujo de datos
     fixes/                notas tecnicas de cada correccion
     screenshots/          capturas de la UI
