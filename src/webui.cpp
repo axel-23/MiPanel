@@ -4,6 +4,7 @@
 #include <LittleFS.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <esp_system.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
 #include <Esp.h>
@@ -140,14 +141,12 @@ static void handleStatus() {
   doc["last_upload_size"] = s_lastUploadSize;
   doc["last_upload_error"] = s_lastUploadError;
   doc["upload_psram"] = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-  {
-    File sf = LittleFS.open("/screenshot.bmp", "r");
-    doc["shot_size"] = sf ? (uint32_t)sf.size() : 0;
-    if (sf) sf.close();
-  }
+  doc["shot_size"] = screenshotSize();
   doc["last_image"] = imagesLastName();
   doc["last_image_ok"] = imagesLastOk();
   doc["last_image_error"] = imagesLastError();
+  doc["reset_reason"] = (int)esp_reset_reason();
+  doc["reset_reason_text"] = mpResetReasonText();
   doc["gif_has_t"] = g_gifDbgHasT;
   doc["gif_trans"] = g_gifDbgTrans;
   doc["gif_bg"] = g_gifDbgBg;
@@ -556,11 +555,12 @@ static void handleScreenshot() {
 }
 
 static void handleScreenshotFile() {
-  File f = LittleFS.open("/screenshot.bmp", "r");
-  if (!f) { server.send(404, "text/plain", "Sin captura"); return; }
+  if (!screenshotSave()) { server.send(500, "text/plain", "No se pudo capturar"); return; }
+  const uint8_t* data = screenshotData();
+  size_t len = screenshotSize();
+  if (!data || len == 0) { server.send(404, "text/plain", "Sin captura"); return; }
   server.sendHeader("Cache-Control", "no-store");
-  server.streamFile(f, "image/bmp");
-  f.close();
+  server.send_P(200, "image/bmp", (PGM_P)data, len);
 }
 
 static void handleWifiScreen() {

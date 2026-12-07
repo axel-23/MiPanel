@@ -10,6 +10,9 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 - Busqueda de redes WiFi en la web (`/api/wifi/scan` + `/api/wifi/scan/result`) con selector de redes, senal y tipo de seguridad; sondeo y cache para sobrevivir al corte del AP durante el escaneo.
 - La pantalla tactil de WiFi busca redes automaticamente al abrirse.
+- Selector de monedas populares en Cripto (chips, maximo 5; el orden marca la moneda principal).
+- Inputs de archivo personalizados en Imagenes y Firmware, con nombre y tamano del archivo elegido.
+- Motivo del ultimo reset en Ajustes (`reset_reason`).
 
 ### Fixed
 
@@ -17,13 +20,17 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - La web de configuracion cargaba lenta con el AP activo: los reintentos STA usan espera creciente y se pausan mientras hay un cliente conectado al AP.
 - El estado de la pantalla WiFi ya no se reescribe cada ciclo (el mensaje de busqueda se mantenia oculto).
 - El panel web muestra el estado real de WiFi y la version del firmware en las tarjetas.
+- La captura escribia 691 KB en LittleFS (~7,7 s) y podia reiniciar la placa con un assert de LittleFS. Ahora se genera en PSRAM y se sirve en streaming.
+- El panel web podia dejar de actualizarse por peticiones de estado/listado apiladas; ahora hay guardas y timeout.
+- Cripto reintentaba CoinGecko cada 3 s si fallaba; ahora respeta el intervalo configurado.
+- Se elimina la captura antigua de LittleFS al arrancar (libera ~691 KB).
+- `diamond.gif` y `minecraftdiamond.gif` (594x594) fallaban con "Error al decodificar": AnimatedGIF limitaba el ancho a 480 px. Ahora admite hasta 2048 px y se registra el codigo de error del decoder.
+- Las franjas superior/inferior del GIF se quedaban congeladas al ocultarse los controles del visor; ahora se vuelca el canvas completo. La captura de pantalla lee el framebuffer real del panel e incluye los GIF.
 
 ### Changed
 
 - `platformio.ini` ya no fija `upload_port = COM5`; el puerto se detecta solo en Linux y Windows.
 - Compilacion en Linux: `ESP.h` pasa a `Esp.h` (el sistema de archivos distingue mayusculas).
-- `diamond.gif` y `minecraftdiamond.gif` (594x594) fallaban con "Error al decodificar": AnimatedGIF limitaba el ancho a 480 px. Ahora admite hasta 2048 px y se registra el codigo de error del decoder.
-- Las franjas superior/inferior del GIF se quedaban congeladas al ocultarse los controles del visor; ahora se vuelca el canvas completo. La captura de pantalla lee el framebuffer real del panel e incluye los GIF.
 
 ## [1.2.0] - 2026-12-06
 

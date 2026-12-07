@@ -1,5 +1,6 @@
 #include "util.h"
 #include <ctime>
+#include <esp_system.h>
 
 String mpRemoveAccents(String s) {
   String o;
@@ -152,4 +153,19 @@ String mpUptime() {
            (unsigned long)(s / 86400), (unsigned long)((s / 3600) % 24),
            (unsigned long)((s / 60) % 60), (unsigned long)(s % 60));
   return String(b);
+}
+
+const char* mpResetReasonText() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "poweron";
+    case ESP_RST_EXT:     return "reset externo";
+    case ESP_RST_SW:      return "software";
+    case ESP_RST_PANIC:   return "panic";
+    case ESP_RST_INT_WDT: return "watchdog interrupt";
+    case ESP_RST_TASK_WDT:return "watchdog tarea";
+    case ESP_RST_WDT:     return "watchdog";
+    case ESP_RST_BROWNOUT:return "brownout (alimentacion)";
+    case ESP_RST_SDIO:    return "sdio";
+    default:              return "desconocido";
+  }
 }

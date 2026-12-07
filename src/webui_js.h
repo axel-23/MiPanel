@@ -4,6 +4,19 @@ static const char WEB_JS[] PROGMEM = R"JS(
 const $ = id => document.getElementById(id);
 const setMsg = (id,txt,ok) => { const e=$(id); if(!e) return; e.textContent=txt; e.className='msg '+(ok?'ok':'err'); };
 let cfg = {};
+let statusBusy = false, filesBusy = false;
+const POPULAR_COINS = [
+  {id:'bitcoin',sym:'BTC',name:'Bitcoin'}, {id:'ethereum',sym:'ETH',name:'Ethereum'},
+  {id:'solana',sym:'SOL',name:'Solana'}, {id:'binancecoin',sym:'BNB',name:'BNB'},
+  {id:'ripple',sym:'XRP',name:'XRP'}, {id:'cardano',sym:'ADA',name:'Cardano'},
+  {id:'dogecoin',sym:'DOGE',name:'Dogecoin'}, {id:'polkadot',sym:'DOT',name:'Polkadot'},
+  {id:'chainlink',sym:'LINK',name:'Chainlink'}, {id:'avalanche-2',sym:'AVAX',name:'Avalanche'},
+  {id:'tron',sym:'TRX',name:'TRON'}, {id:'litecoin',sym:'LTC',name:'Litecoin'},
+  {id:'polygon-ecosystem-token',sym:'POL',name:'Polygon'}, {id:'shiba-inu',sym:'SHIB',name:'Shiba Inu'},
+  {id:'uniswap',sym:'UNI',name:'Uniswap'}, {id:'bitcoin-cash',sym:'BCH',name:'Bitcoin Cash'},
+  {id:'stellar',sym:'XLM',name:'Stellar'}, {id:'monero',sym:'XMR',name:'Monero'}
+];
+let coinSel = [];
 let cryptoSavePending=false, cryptoSaveAt=0, cryptoSaveSeq=0, lastCryptoSeq=0;
 let chartRange=0, chartData=null, chartToken=0, chartDataAt=0;
 const chartCache={};
@@ -282,8 +295,12 @@ function renderDashboardImages(files){
 }
 
 async function loadStatus(){
+  if(statusBusy) return;  // evita apilar peticiones si la placa tarda
+  statusBusy = true;
+  const ctl = new AbortController();
+  const timeout = setTimeout(()=>ctl.abort(), 8000);
   try{
-    const s=await api('/api/status');
+    const s=await api('/api/status',{signal:ctl.signal});
     const ip=s.wifi&&s.wifi.connected?s.wifi.ip:(s.ap||'--');
     $('stIp').textContent=ip; $('stAp').textContent=s.ap||'--';
     $('stWifi').textContent=s.wifi&&s.wifi.connected?(s.wifi.ssid+' ('+s.wifi.rssi+' dBm)'):'sin conectar';
@@ -315,19 +332,68 @@ async function loadStatus(){
     const c=s.coins_now&&s.coins_now.length?s.coins_now[0]:null; $('heroBtc').textContent=c?Math.round(c.price).toLocaleString('es-ES'):'--';
     $('heroImgs').textContent=s.images||0; $('heroIp').textContent=ip;
     $('stIp2').textContent=ip; $('stAp2').textContent=s.ap||'--'; $('stWeb').textContent='http://'+ip; $('stVer').textContent=s.version||'--';
+    const sr=$('stReset'); if(sr) sr.textContent=s.reset_reason_text||'--';
     const online=s.wifi&&s.wifi.connected;
     $('dwSysBadge').textContent=online?'En linea':'AP';
     $('dwSysBadge').className='badge '+(online?'ok':'warn');
     renderWeatherCards(s);
     renderCoinCard(s);
   }catch(e){ console.log(e); }
+  finally{ clearTimeout(timeout); statusBusy = false; }
+}
+function fmtSize(b){
+  if(b>=1048576) return (b/1048576).toFixed(1)+' MB';
+  if(b>=1024) return (b/1024).toFixed(0)+' KB';
+  return b+' B';
+}
+function filePicked(input, infoId){
+  const el=$(infoId); if(!el) return;
+  const n=input.files?input.files.length:0;
+  if(!n){ el.textContent='Ningun archivo seleccionado'; return; }
+  if(n===1){ const f=input.files[0]; el.textContent=f.name+' · '+fmtSize(f.size); return; }
+  let total=0; for(const f of input.files) total+=f.size;
+  el.textContent=n+' archivos · '+fmtSize(total);
+}
+function coinChip(id, label, sym){
+  const b=document.createElement('button');
+  b.type='button';
+  b.className='coin-chip'+(coinSel.includes(id)?' sel':'');
+  b.innerHTML='<span class="sym">'+(sym||label)+'</span><span>'+(label||id)+'</span>';
+  b.onclick=()=>toggleCoin(id);
+  return b;
+}
+function renderCoinPicker(){
+  const box=$('coinPicker'); if(!box) return;
+  box.innerHTML='';
+  for(const c of POPULAR_COINS) box.appendChild(coinChip(c.id,c.name,c.sym));
+  for(const id of coinSel){
+    if(POPULAR_COINS.some(c=>c.id===id)) continue;
+    box.appendChild(coinChip(id,id,id.slice(0,4).toUpperCase()));
+  }
+  const hint=$('coinHint');
+  if(hint){
+    const names=coinSel.map(id=>{ const c=POPULAR_COINS.find(x=>x.id===id); return c?c.sym:id; });
+    hint.textContent=coinSel.length?(coinSel.length+'/5 · '+names.join(' > ')):'Elige al menos una moneda. La primera sera la principal.';
+  }
+}
+function toggleCoin(id){
+  const i=coinSel.indexOf(id);
+  if(i>=0) coinSel.splice(i,1);
+  else {
+    if(coinSel.length>=5){ setMsg('xMsg','Maximo 5 monedas. Quita una primero.',false); return; }
+    coinSel.push(id);
+  }
+  setMsg('xMsg','',true);
+  renderCoinPicker();
 }
 async function loadConfig(){
   try{
     const c=await api('/api/config');
     cfg=c;
     $('cCity').value=c.city||''; $('cLat').value=c.lat; $('cLon').value=c.lon; $('cMin').value=c.weatherMin;
-    $('xCoins').value=c.coins||''; $('xCur').value=c.currency||'eur'; $('xSec').value=c.cryptoSec;
+    $('xCur').value=c.currency||'eur'; $('xSec').value=c.cryptoSec;
+    coinSel = String(c.coins||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,5);
+    renderCoinPicker();
     $('screenRot').value=String(c.screenSec!=null?c.screenSec:30);
     $('imgRot').value=String(c.slideSec!=null?c.slideSec:10);
     if(c.wifiSsid) $('wSsid').value=c.wifiSsid;
@@ -336,14 +402,16 @@ async function loadConfig(){
   }catch(e){ console.log(e); }
 }
 async function postConfig(){
-  const body={city:$('cCity').value.trim(),lat:parseFloat($('cLat').value),lon:parseFloat($('cLon').value),coins:$('xCoins').value.trim(),currency:$('xCur').value,weatherMin:parseInt($('cMin').value||'10'),cryptoSec:parseInt($('xSec').value||'120'),slideSec:parseInt($('imgRot').value||'10'),screenSec:parseInt($('screenRot').value||'30')};
+  const body={city:$('cCity').value.trim(),lat:parseFloat($('cLat').value),lon:parseFloat($('cLon').value),coins:(coinSel.length?coinSel.join(','):(cfg.coins||'')),currency:$('xCur').value,weatherMin:parseInt($('cMin').value||'10'),cryptoSec:parseInt($('xSec').value||'120'),slideSec:parseInt($('imgRot').value||'10'),screenSec:parseInt($('screenRot').value||'30')};
   const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error');
 }
 async function saveWeather(){ try{ await postConfig(); setMsg('cMsg','Clima guardado. Actualizando...',true); loadStatus(); setTimeout(loadStatus,3500); }catch(e){ setMsg('cMsg',String(e),false); } }
 async function saveCrypto(){
+  if(!coinSel.length){ setMsg('xMsg','Elige al menos una moneda.',false); return; }
   try{
     await postConfig();
+    cfg.coins=coinSel.join(',');
     cryptoSavePending=true; cryptoSaveAt=Date.now(); cryptoSaveSeq=lastCryptoSeq;
     setMsg('xMsg','Guardado. Actualizando precios...',true);
     initChartCoins(); loadChart(true);
@@ -418,7 +486,11 @@ async function forgetWifi(){ await fetch('/api/wifi',{method:'POST',headers:{'Co
 function shot(){ window.open('/screenshot.bmp?_='+Date.now(),'_blank'); }
 async function openWifiScreen(){ setMsg('wMsg','Abriendo teclado en el panel...',true); try{ await fetch('/api/wifiscreen'); setMsg('wMsg','Teclado abierto en el panel.',true); }catch(e){ setMsg('wMsg',String(e),false); } }
 async function loadFiles(){
-  try{ const j=await api('/api/files'); const box=$('fileList'); box.innerHTML='';
+  if(filesBusy) return;  // evita apilar peticiones si la placa tarda
+  filesBusy = true;
+  const ctl = new AbortController();
+  const timeout = setTimeout(()=>ctl.abort(), 8000);
+  try{ const j=await api('/api/files',{signal:ctl.signal}); const box=$('fileList'); box.innerHTML='';
     renderDashboardImages(j.files);
     if(!j.files.length){ box.innerHTML='<div class="muted" style="padding:10px 0">Sin imagenes.</div>'; return; }
     for(const f of j.files){ const d=document.createElement('div'); d.className='file'; const s=document.createElement('span'); s.textContent=f.name+'  ('+(f.size/1024).toFixed(1)+' KB)';
@@ -426,6 +498,7 @@ async function loadFiles(){
       const b=document.createElement('button'); b.className='btn danger'; b.textContent='Borrar'; b.onclick=()=>deleteFile(f.name);
       d.appendChild(s); d.appendChild(v); d.appendChild(b); box.appendChild(d); }
   }catch(e){ console.log(e); }
+  finally{ clearTimeout(timeout); filesBusy = false; }
 }
 async function showFile(name){ try{ const j=await api('/api/show?name='+encodeURIComponent(name)); if(!j.ok) setMsg('upMsg','Error al mostrar: '+(j.error||'desconocido'),false); else setMsg('upMsg','Mostrando '+j.name,true); loadStatus(); }catch(e){ setMsg('upMsg',String(e),false); } }
 async function deleteFile(name){ if(!confirm('Borrar '+name+'?')) return; await fetch('/api/delete?name='+encodeURIComponent(name),{method:'POST'}); loadFiles(); loadStatus(); }
@@ -436,7 +509,7 @@ async function uploadFiles(){
     try{ const r=await fetch('/upload',{method:'POST',body:fd}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error subiendo '+files[i].name); }
     catch(e){ setMsg('upMsg',String(e),false); return; }
     bar.style.width=Math.round((i+1)*100/files.length)+'%'; setMsg('upMsg','Subiendo '+(i+1)+'/'+files.length,true); }
-  input.value=''; setMsg('upMsg','Subida completada.',true); loadFiles(); loadStatus();
+  input.value=''; filePicked(input,'filesInfo'); setMsg('upMsg','Subida completada.',true); loadFiles(); loadStatus();
 }
 async function loadFirmware(){ try{ const f=await api('/api/firmware'); $('fwVer').textContent=f.version||'--'; $('fwPart').textContent=f.running||'--'; $('fwSlot').textContent=f.next||'--'; $('fwMax').textContent=f.ota_size?(f.ota_size/1048576).toFixed(1)+' MB':'--'; }catch(e){ console.log(e); } }
 function uploadFirmware(){
@@ -448,7 +521,7 @@ function uploadFirmware(){
   const bar=$('fwBar'); bar.style.width='0'; setMsg('fwMsg','Subiendo firmware...',true);
   const xhr=new XMLHttpRequest(); xhr.open('POST','/firmware');
   xhr.upload.onprogress=e=>{ if(!e.lengthComputable) return; const p=Math.round(e.loaded*100/e.total); bar.style.width=p+'%'; setMsg('fwMsg','Subiendo '+p+'%',true); };
-  xhr.onload=()=>{ try{ const j=JSON.parse(xhr.responseText||'{}'); if(j.ok){ bar.style.width='100%'; setMsg('fwMsg','Instalado. Reiniciando...',true); } else setMsg('fwMsg',j.error||('Error HTTP '+xhr.status),false); }catch(e){ setMsg('fwMsg','Respuesta invalida',false); } };
+  xhr.onload=()=>{ try{ const j=JSON.parse(xhr.responseText||'{}'); if(j.ok){ bar.style.width='100%'; input.value=''; filePicked(input,'fwInfo'); setMsg('fwMsg','Instalado. Reiniciando...',true); } else setMsg('fwMsg',j.error||('Error HTTP '+xhr.status),false); }catch(e){ setMsg('fwMsg','Respuesta invalida',false); } };
   xhr.onerror=()=>setMsg('fwMsg','Error de red durante la subida.',false);
   const fd=new FormData(); fd.append('firmware',file,file.name); xhr.send(fd);
 }

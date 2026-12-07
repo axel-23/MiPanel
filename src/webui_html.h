@@ -131,15 +131,16 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   <section class="page" id="page-cripto">
     <section class="card">
       <div class="card-head"><div><span class="tag">CoinGecko</span><h2>Criptomonedas</h2></div><span class="badge ok">Mercado</span></div>
-      <label>IDs de CoinGecko (separados por coma)</label><input id="xCoins" placeholder="bitcoin,ethereum,solana">
-      <datalist id="coinList"><option value="bitcoin"><option value="ethereum"><option value="solana"><option value="binancecoin"><option value="ripple"><option value="dogecoin"><option value="cardano"><option value="polkadot"><option value="litecoin"><option value="tron"><option value="chainlink"><option value="avalanche-2"><option value="toncoin"><option value="shiba-inu"></datalist>
+      <label>Monedas populares (max. 5)</label>
+      <div class="coin-picker" id="coinPicker"></div>
+      <div class="hint" id="coinHint">Toca para elegir. La primera sera la moneda principal.</div>
       <div class="row" style="margin-top:10px">
         <div class="field"><label>Divisa</label><select id="xCur"><option value="eur">EUR (euro)</option><option value="usd">USD (dolar)</option><option value="gbp">GBP (libra)</option></select></div>
         <div class="field"><label>Cada (segundos)</label><input id="xSec" type="number" min="30" max="600"></div>
       </div>
       <div class="row" style="margin-top:10px"><button class="btn primary" onclick="saveCrypto()"><svg class="ic"><use href="#i-check"></use></svg> Guardar cripto</button></div>
       <div class="msg" id="xMsg"></div>
-      <div class="hint">Fuente: CoinGecko. Ejemplos: bitcoin, ethereum, solana, dogecoin, ripple.</div>
+      <div class="hint">Fuente: CoinGecko. Maximo 5 monedas; el orden marca la principal.</div>
     </section>
     <section class="card">
       <div class="card-head"><div><span class="tag">CoinGecko</span><h2>Mercado actual</h2></div><span class="badge" id="coinLive">--</span></div>
@@ -165,7 +166,11 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     <section class="card">
       <div class="card-head"><div><span class="tag">LittleFS</span><h2>Imagenes</h2></div><span class="badge">JPG / PNG / GIF</span></div>
       <label>Archivos (max. 6 MB)</label>
-      <input id="files" type="file" accept=".jpg,.jpeg,.png,.gif" multiple>
+      <div class="file-picker">
+        <input id="files" class="file-input" type="file" accept=".jpg,.jpeg,.png,.gif" multiple onchange="filePicked(this,'filesInfo')">
+        <label for="files" class="file-btn"><svg class="ic"><use href="#i-upload"></use></svg> Elegir imagenes</label>
+        <span class="file-info" id="filesInfo">JPG, PNG o GIF · max. 6 MB</span>
+      </div>
       <div class="row" style="margin-top:10px">
         <button class="btn primary" onclick="uploadFiles()"><svg class="ic"><use href="#i-upload"></use></svg> Subir imagenes</button>
         <button class="btn" onclick="loadFiles()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar lista</button>
@@ -173,7 +178,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       <div class="bar"><i id="upBar"></i></div>
       <div class="msg" id="upMsg"></div>
       <div class="files" id="fileList"></div>
-      <div class="hint">Recomendado 480x480. Las animaciones GIF se reproducen en el visor del panel.</div>
+      <div class="hint">Recomendado 480x480. Las animaciones GIF se reproducen en el visor del panel. Si el panel se reinicia al subir archivos, usa una fuente de 5V/2A o un hub alimentado.</div>
     </section>
   </section>
 
@@ -188,14 +193,18 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           <b>Tamano max</b><span id="fwMax">--</span>
         </div>
         <label style="margin-top:12px">Archivo .bin</label>
-        <input id="fwFile" type="file" accept=".bin">
+        <div class="file-picker">
+          <input id="fwFile" class="file-input" type="file" accept=".bin" onchange="filePicked(this,'fwInfo')">
+          <label for="fwFile" class="file-btn"><svg class="ic"><use href="#i-chip"></use></svg> Elegir .bin</label>
+          <span class="file-info" id="fwInfo">Ningun archivo seleccionado</span>
+        </div>
         <div class="row" style="margin-top:10px">
           <button class="btn primary" onclick="uploadFirmware()"><svg class="ic"><use href="#i-upload"></use></svg> Instalar firmware</button>
           <button class="btn" onclick="loadFirmware()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar estado</button>
         </div>
         <div class="bar"><i id="fwBar"></i></div>
         <div class="msg" id="fwMsg"></div>
-        <div class="hint">OTA dual app0/app1. No cortes la alimentacion. Si falla, recupera por USB-C con BOOT + RST. No hay recovery WiFi.</div>
+        <div class="hint">OTA dual app0/app1. No cortes la alimentacion. Usa una fuente de 5V/2A; con USB justo el panel puede reiniciarse. Si falla, recupera por USB-C con BOOT + RST. No hay recovery WiFi.</div>
       </section>
       <div class="fw-side">
         <section class="card">
@@ -241,6 +250,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           <b>AP</b><span id="stAp2">--</span>
           <b>Web</b><span id="stWeb">--</span>
           <b>Firmware</b><span id="stVer">--</span>
+          <b>Ultimo reset</b><span id="stReset">--</span>
           <b>Hardware</b><span>ESP32-S3 16 MB</span>
           <b>Pantalla</b><span>ST7701 480x480</span>
         </div>

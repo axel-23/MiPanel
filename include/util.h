@@ -11,3 +11,4 @@ bool   mpHasImageExt(const String& name);
 String mpTimeHM(time_t epoch, int32_t offsetSec);
 String mpDayName(const String& yyyymmdd);
 String mpUptime();
+const char* mpResetReasonText();

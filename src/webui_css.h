@@ -129,6 +129,18 @@ select{padding-right:26px}
 .file{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
 .file span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file button{height:28px;padding:0 8px;font-size:10px}
+.file-picker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px;border:1px dashed var(--line);border-radius:12px;background:rgba(148,163,184,.035)}
+.file-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.file-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:rgba(148,163,184,.06);color:var(--text);font-size:11.5px;font-weight:650;cursor:pointer;transition:.18s}
+.file-btn:hover{border-color:var(--line2);transform:translateY(-1px)}
+.file-btn .ic{color:var(--accent)}
+.file-info{color:var(--muted);font-size:11px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coin-picker{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.coin-chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(148,163,184,.05);color:var(--muted);font-size:11px;cursor:pointer;transition:.18s}
+.coin-chip:hover{border-color:var(--line2);color:var(--text)}
+.coin-chip .sym{font-weight:800;color:var(--text)}
+.coin-chip.sel{border-color:rgba(34,211,238,.55);background:rgba(34,211,238,.12);color:var(--text);box-shadow:0 0 0 3px rgba(34,211,238,.08)}
+.coin-chip.sel::after{content:'✓';font-weight:800;color:var(--accent)}
 .hint{color:var(--muted);font-size:10.5px;line-height:1.5;margin-top:9px}
 .fw-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;align-items:start}
 .fw-side{display:flex;flex-direction:column;gap:14px}

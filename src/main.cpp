@@ -5,6 +5,8 @@
 #include <Arduino_GFX_Library.h>
 #include <Touch_GT911.h>
 #include <esp_heap_caps.h>
+#include <esp_system.h>
+#include <string.h>
 
 #include "config.h"
 #include "app_config.h"
@@ -140,14 +142,15 @@ static void put32(uint8_t* p, uint32_t v) {
   p[0] = v & 0xFF; p[1] = (v >> 8) & 0xFF; p[2] = (v >> 16) & 0xFF; p[3] = (v >> 24) & 0xFF;
 }
 
-static uint8_t s_shotRow[SCREEN_W * 3];
+static uint8_t* s_shotBmp = nullptr;
+static size_t   s_shotBmpLen = 0;
 
 bool screenshotSave() {
   lv_refr_now(NULL);  // asegura que LVGL haya pintado lo pendiente
   // Leer el framebuffer real del panel: incluye lo que LVGL pinta y los GIF
   // que se vuelcan directamente a pantalla. Si no estuviera disponible, se
   // captura lo ultimo que pinto LVGL.
-  uint16_t* fb = gfx ? gfx->getFramebuffer() : nullptr;
+  const uint16_t* fb = gfx ? gfx->getFramebuffer() : nullptr;
   if (!fb) {
     if (!s_shotBuf) {
       s_shotBuf = (uint16_t*)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2,
@@ -162,40 +165,51 @@ bool screenshotSave() {
   }
   if (!fb) return false;
 
-  File f = LittleFS.open("/screenshot.bmp", "w");
-  if (!f) return false;
+  const uint32_t rowSize = SCREEN_W * 3;
+  const uint32_t dataSize = rowSize * SCREEN_H;
+  const uint32_t total = 54 + dataSize;
+  if (!s_shotBmp) {
+    s_shotBmp = (uint8_t*)heap_caps_malloc(total, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_shotBmp) s_shotBmp = (uint8_t*)malloc(total);
+    if (!s_shotBmp) return false;
+  }
 
-  uint32_t rowSize = SCREEN_W * 3;
-  uint32_t dataSize = rowSize * SCREEN_H;
-  uint8_t hdr[54] = {0};
-  hdr[0] = 'B'; hdr[1] = 'M';
-  put32(&hdr[2], 54 + dataSize);
-  put32(&hdr[10], 54);
-  put32(&hdr[14], 40);
-  put32(&hdr[18], SCREEN_W);
-  put32(&hdr[22], SCREEN_H);
-  put16(&hdr[26], 1);
-  put16(&hdr[28], 24);
-  put32(&hdr[34], dataSize);
-  f.write(hdr, 54);
+  // El BMP se monta en PSRAM y se sirve por HTTP. Antes se escribia en
+  // LittleFS (691 KB, ~8 s de flash) y un pico de corriente podia reiniciar
+  // la placa a mitad de escritura y corromper el sistema de archivos.
+  uint8_t* out = s_shotBmp;
+  memset(out, 0, 54);
+  out[0] = 'B'; out[1] = 'M';
+  put32(out + 2, total);
+  put32(out + 10, 54);
+  put32(out + 14, 40);
+  put32(out + 18, SCREEN_W);
+  put32(out + 22, SCREEN_H);
+  put16(out + 26, 1);
+  put16(out + 28, 24);
+  put32(out + 34, dataSize);
 
+  uint8_t* p = out + 54;
   for (int y = SCREEN_H - 1; y >= 0; y--) {
     const uint16_t* src = &fb[y * SCREEN_W];
     for (int x = 0; x < SCREEN_W; x++) {
-      uint16_t p = src[x];
-      uint8_t r = (p >> 11) & 0x1F;
-      uint8_t g = (p >> 5) & 0x3F;
-      uint8_t b = p & 0x1F;
-      s_shotRow[x * 3 + 0] = (b * 255) / 31;
-      s_shotRow[x * 3 + 1] = (g * 255) / 63;
-      s_shotRow[x * 3 + 2] = (r * 255) / 31;
+      uint16_t c = src[x];
+      uint8_t r = (c >> 11) & 0x1F;
+      uint8_t g = (c >> 5) & 0x3F;
+      uint8_t b = c & 0x1F;
+      p[x * 3 + 0] = (b * 255) / 31;
+      p[x * 3 + 1] = (g * 255) / 63;
+      p[x * 3 + 2] = (r * 255) / 31;
     }
-    f.write(s_shotRow, rowSize);
+    p += rowSize;
   }
-  f.close();
-  Serial.printf("[SHOT] /screenshot.bmp (%u bytes)\n", (unsigned)(54 + dataSize));
+  s_shotBmpLen = total;
+  Serial.printf("[SHOT] %u bytes en PSRAM\n", (unsigned)total);
   return true;
 }
+
+const uint8_t* screenshotData() { return s_shotBmp; }
+size_t screenshotSize() { return s_shotBmpLen; }
 
 void setup() {
   Serial.begin(115200);
@@ -204,10 +218,17 @@ void setup() {
   Serial.println("======================================");
   Serial.println("  MiPanel 4.0 - clima / cripto / fotos");
   Serial.println("======================================");
+  Serial.printf("[SYS] reset: %s (%d)\n", mpResetReasonText(), (int)esp_reset_reason());
 
   if (!LittleFS.begin(true)) {
     Serial.println("[FS] LittleFS no se pudo montar");
   } else {
+    // La captura ya no vive en LittleFS (se genera en PSRAM). Libera la que
+    // dejaran versiones anteriores (~691 KB).
+    if (LittleFS.exists("/screenshot.bmp")) {
+      LittleFS.remove("/screenshot.bmp");
+      Serial.println("[FS] captura antigua eliminada");
+    }
     Serial.printf("[FS] LittleFS %u/%u bytes\n",
                   (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
   }
