@@ -422,8 +422,7 @@ static void handleUpload() {
     uiToast("Guardando imagen...");
     lv_refr_now(NULL);
     delay(120);
-    uint8_t prevBr = displayGetBrightness();
-    displaySetBrightness(0);
+    displaySetBacklight(false);
     delay(20);
     LittleFS.mkdir(IMG_DIR);
     String path = String(IMG_DIR) + "/" + s_uploadName;
@@ -446,7 +445,7 @@ static void handleUpload() {
       }
       f.close();
     }
-    displaySetBrightness(prevBr);
+    displaySetBacklight(true);
     s_uploadOk = ok;
     if (ok) {
       s_lastUploadError = "";

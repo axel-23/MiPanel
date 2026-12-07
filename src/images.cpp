@@ -107,6 +107,12 @@ static void pngDrawCB(PNGDRAW* pDraw) {
 
 static void gifBlitToPanel() {
   if (!s_canvasBuf) return;
+  // Con brillo < 100 se pinta via LVGL para que el overlay de brillo cubra
+  // tambien los GIF (a 100 se mantiene el volcado directo sin tearing).
+  if (displayGetBrightness() < 100) {
+    if (s_canvas) lv_obj_invalidate(s_canvas);
+    return;
+  }
   uint32_t f0 = displayFrameCount();
   uint32_t start = micros();
   while (displayFrameCount() == f0) {
