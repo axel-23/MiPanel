@@ -6,7 +6,8 @@ Base estable: **`main`** (`4831df6`, tag `v1.1.0`)
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
 publicados vive en [CHANGELOG.md](../CHANGELOG.md); las decisiones tecnicas,
-en [ARCHITECTURE.md](ARCHITECTURE.md).
+en [ARCHITECTURE.md](ARCHITECTURE.md); el sistema visual y las reglas de
+interaccion, en [DESIGN.md](DESIGN.md).
 
 ## Estado actual
 

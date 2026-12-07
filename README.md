@@ -49,6 +49,7 @@ MiPanel/
   lib/                    librerias locales (Arduino_GFX parcheado, decoders, etc.)
   docs/
     ROADMAP.md            estado, hecho, pendiente y fuera de alcance
+    DESIGN.md             sistema visual Aurora y reglas de interaccion
     ARCHITECTURE.md       diseno interno y flujo de datos
     fixes/                notas tecnicas de cada correccion
     screenshots/          capturas de la UI
