@@ -1,7 +1,7 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-06**  
-Rama activa: **`feat/ui-aurora`** (`b8dc1cd`)  
+Rama activa: **`feat/ui-aurora`** (`99781f6`)  
 Base estable: **`main`** (`4831df6`, tag `v1.1.0`)
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
@@ -52,6 +52,15 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Cache de grafica por moneda/rango durante 2 minutos.
 - [x] Subida/borrado de imagenes y captura de pantalla.
 - [x] Estado del sistema, OTA y guia de recuperacion USB.
+
+### Documentacion
+
+- [x] `README.md` con funciones, hardware, estructura, uso y API.
+- [x] `docs/ARCHITECTURE.md` con arranque, modulos y flujo de datos.
+- [x] `docs/ROADMAP.md` como unica lista de hecho/pendiente.
+- [x] `docs/DESIGN.md` con tokens, componentes, LVGL y reglas de interaccion.
+- [x] `docs/fixes/` con notas de correcciones tecnicas.
+- [x] Sistema de diseño rescatado del prototipo y actualizado a las decisiones reales.
 
 ### Correcciones relevantes
 
