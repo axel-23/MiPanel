@@ -25,6 +25,9 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - La misma grafica en la web, con selector de moneda/rango y cache de 2 minutos; endpoint `/api/history`.
 - Historico web separado del historico de la pantalla para que ambos puedan usar rangos distintos sin cancelarse.
 - Reintento con espera de 30 s en la pantalla y 15 s en la web cuando CoinGecko limita las peticiones.
+- El cuerpo `chunked` se descarga a un buffer en PSRAM y se parsea alli, evitando fragmentar el heap interno que necesita TLS.
+- Las peticiones de historico se espacian 8 s para respetar el limite de la API gratuita de CoinGecko.
+- La web cachea cada combinacion moneda/rango durante 2 minutos.
 
 ### Fixed
 

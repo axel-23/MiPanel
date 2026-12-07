@@ -122,6 +122,7 @@ static void handleStatus() {
   doc["uptime"] = mpUptime();
   doc["frame_count"] = displayFrameCount();
   doc["heap"] = ESP.getFreeHeap();
+  doc["heap_largest"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   doc["psram"] = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   JsonObject w = doc.createNestedObject("wifi");
   w["connected"] = g_wifi.connected;

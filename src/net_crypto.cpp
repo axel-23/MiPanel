@@ -27,6 +27,32 @@ static int    s_histRange = 0;
 static volatile bool s_webHistPending = false;
 static String s_webHistId;
 static int    s_webHistRange = 0;
+static uint32_t s_lastHistFetch = 0;
+
+// HTTPClient decodifica chunked al escribir en un Stream. Guardar el cuerpo en
+// PSRAM evita un String grande en heap interno que fragmenta el siguiente TLS.
+class PsramBufferStream : public Stream {
+ public:
+  explicit PsramBufferStream(size_t cap) : cap(cap), len(0) {
+    buf = (uint8_t*)heap_caps_malloc(cap + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
+  ~PsramBufferStream() { if (buf) free(buf); }
+  size_t write(uint8_t b) override { return write(&b, 1); }
+  size_t write(const uint8_t* data, size_t size) override {
+    if (!buf) return 0;
+    size_t n = size;
+    if (len + n > cap) n = cap - len;
+    if (n) { memcpy(buf + len, data, n); len += n; }
+    return n;
+  }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+  uint8_t* buf;
+  size_t cap;
+  size_t len;
+};
 
 struct CoinDef { const char* id; const char* sym; const char* name; };
 static const CoinDef kCoins[] = {
@@ -284,10 +310,6 @@ static bool cryptoFetchHistory(const String& id, int range, CoinHistory* target)
     if (target == &g_history) g_historyDirty = true;
     return false;
   }
-  String payload = http.getString();
-  http.end();
-  Serial.printf("[CRIPTO] historia payload=%u heap=%u\n", (unsigned)payload.length(),
-                (unsigned)ESP.getFreeHeap());
   DynamicJsonDocument filter(256);
   filter["prices"] = true;
   filter["total_volumes"] = true;
@@ -296,8 +318,27 @@ static bool cryptoFetchHistory(const String& id, int range, CoinHistory* target)
     void deallocate(void* p) { free(p); }
     void* reallocate(void* p, size_t size) { return heap_caps_realloc(p, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
   };
+  PsramBufferStream body(196608);
+  int written = http.writeToStream(&body);
+  http.end();
+  Serial.printf("[CRIPTO] historia body=%u written=%d heap=%u largest=%u\n",
+                (unsigned)body.len, written,
+                (unsigned)ESP.getFreeHeap(),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  if (!body.buf || written < 0 || body.len < 2) {
+    cryptoLock();
+    target->loading = false;
+    target->error = true;
+    target->errorText = !body.buf ? String("Sin PSRAM") : (String("HTTP ") + written);
+    target->fetchedAt = millis();
+    cryptoUnlock();
+    if (target == &g_history) g_historyDirty = true;
+    return false;
+  }
+  body.buf[body.len] = 0;
   BasicJsonDocument<PsramAllocator> doc(131072);
-  DeserializationError err = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
+  DeserializationError err = deserializeJson(doc, (const char*)body.buf, body.len,
+                                             DeserializationOption::Filter(filter));
   if (err) {
     Serial.printf("[CRIPTO] historia JSON: %s\n", err.c_str());
     cryptoLock();
@@ -374,12 +415,16 @@ static void cryptoTask(void* arg) {
     interval = g_cfg.cryptoSec;
     configUnlock();
 
-    if (s_histPending) {
+    // Espaciar las peticiones de historico para respetar el limite publico de
+    // CoinGecko (una sola peticion cada ~9 s).
+    if (s_histPending && millis() - s_lastHistFetch >= 8000UL) {
       s_histPending = false;
+      s_lastHistFetch = millis();
       cryptoFetchHistory(s_histId, s_histRange, &g_history);
     }
-    if (s_webHistPending) {
+    if (s_webHistPending && millis() - s_lastHistFetch >= 8000UL) {
       s_webHistPending = false;
+      s_lastHistFetch = millis();
       cryptoFetchHistory(s_webHistId, s_webHistRange, &g_webHistory);
     }
     bool due = (s_lastFetch == 0) || (millis() - s_lastFetch >= interval * 1000UL);
@@ -392,5 +437,6 @@ static void cryptoTask(void* arg) {
 
 void cryptoBegin() {
   if (!g_cryptoMutex) g_cryptoMutex = xSemaphoreCreateMutex();
+  // 8 KB bastan; una pila mayor fragmenta el heap interno que necesita TLS.
   xTaskCreatePinnedToCore(cryptoTask, "crypto", 8192, nullptr, 1, nullptr, 0);
 }
