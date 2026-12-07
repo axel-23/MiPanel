@@ -1,7 +1,7 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-06**  
-Rama activa: **`feat/ui-aurora`** (`6f37f30`)  
+Rama activa: **`feat/ui-aurora`** (`1c3a256`, release 1.2.0)  
 Base estable: **`main`** (`4831df6`, tag `v1.1.0`)
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
@@ -102,14 +102,13 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [ ] Cache servidor por moneda/rango para reducir aun mas las peticiones a CoinGecko.
 - [ ] Verificacion SHA256 en OTA y, opcionalmente, token de subida.
 - [ ] Revisar estabilidad electrica: hubo reinicios bajo carga intensa por USB.
-- [ ] Capturas nuevas del README y revision de textos.
 
 ### Cierre de fase
 
-- [ ] Subir version.
-- [ ] Actualizar capturas y documentacion final.
+- [x] Subir version a 1.2.0.
+- [x] Actualizar capturas y documentacion final.
 - [ ] Merge de `feat/ui-aurora` a `main`.
-- [ ] Crear tag de release.
+- [ ] Crear tag `v1.2.0`.
 
 ## Fuera de alcance
 
@@ -127,6 +126,6 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-1. Revisar el tema claro en la placa y elegir el tema por defecto.
-2. Cerrar version, capturas, merge y tag.
+1. Revisar la release 1.2.0 y las capturas nuevas.
+2. Merge de `feat/ui-aurora` a `main` y tag `v1.2.0`.
 3. Opcional: cache por rango, sparklines, SHA256/token OTA y estabilidad electrica.
