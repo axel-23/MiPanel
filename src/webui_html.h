@@ -172,7 +172,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         <span class="file-info" id="filesInfo">JPG, PNG o GIF · max. 6 MB</span>
       </div>
       <div class="row" style="margin-top:10px">
-        <button class="btn primary" onclick="uploadFiles()"><svg class="ic"><use href="#i-upload"></use></svg> Subir imagenes</button>
+        <button class="btn primary" id="upBtn" onclick="uploadFiles()"><svg class="ic"><use href="#i-upload"></use></svg> Subir imagenes</button>
         <button class="btn" onclick="loadFiles()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar lista</button>
       </div>
       <div class="bar"><i id="upBar"></i></div>
@@ -199,7 +199,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           <span class="file-info" id="fwInfo">Ningun archivo seleccionado</span>
         </div>
         <div class="row" style="margin-top:10px">
-          <button class="btn primary" onclick="uploadFirmware()"><svg class="ic"><use href="#i-upload"></use></svg> Instalar firmware</button>
+          <button class="btn primary" id="fwBtn" onclick="uploadFirmware()"><svg class="ic"><use href="#i-upload"></use></svg> Instalar firmware</button>
           <button class="btn" onclick="loadFirmware()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar estado</button>
         </div>
         <div class="bar"><i id="fwBar"></i></div>

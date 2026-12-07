@@ -4,7 +4,7 @@ static const char WEB_JS[] PROGMEM = R"JS(
 const $ = id => document.getElementById(id);
 const setMsg = (id,txt,ok) => { const e=$(id); if(!e) return; e.textContent=txt; e.className='msg '+(ok?'ok':'err'); };
 let cfg = {};
-let statusBusy = false, filesBusy = false;
+let statusBusy = false, filesBusy = false, uploadBusy = false, fwBusy = false;
 const POPULAR_COINS = [
   {id:'bitcoin',sym:'BTC',name:'Bitcoin'}, {id:'ethereum',sym:'ETH',name:'Ethereum'},
   {id:'solana',sym:'SOL',name:'Solana'}, {id:'binancecoin',sym:'BNB',name:'BNB'},
@@ -505,27 +505,80 @@ async function loadFiles(){
 }
 async function showFile(name){ try{ const j=await api('/api/show?name='+encodeURIComponent(name)); if(!j.ok) setMsg('upMsg','Error al mostrar: '+(j.error||'desconocido'),false); else setMsg('upMsg','Mostrando '+j.name,true); loadStatus(); }catch(e){ setMsg('upMsg',String(e),false); } }
 async function deleteFile(name){ if(!confirm('Borrar '+name+'?')) return; await fetch('/api/delete?name='+encodeURIComponent(name),{method:'POST'}); loadFiles(); loadStatus(); }
+function uploadOne(file, onProgress){
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/upload');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onload = () => {
+      try {
+        const j = JSON.parse(xhr.responseText || '{}');
+        if (j.ok) resolve(j); else reject(new Error(j.error || ('HTTP ' + xhr.status)));
+      } catch (e) { reject(new Error('Respuesta invalida')); }
+    };
+    xhr.onerror = () => reject(new Error('Error de red'));
+    xhr.onabort = () => reject(new Error('Subida cancelada'));
+    const fd = new FormData(); fd.append('file', file, file.name); xhr.send(fd);
+  });
+}
 async function uploadFiles(){
-  const input=$('files'); const files=Array.from(input.files||[]); if(!files.length){ setMsg('upMsg','Selecciona al menos una imagen.',false); return; }
-  const bar=$('upBar'); bar.style.width='0'; setMsg('upMsg','Subiendo 0/'+files.length,true);
-  for(let i=0;i<files.length;i++){ const fd=new FormData(); fd.append('file',files[i],files[i].name);
-    try{ const r=await fetch('/upload',{method:'POST',body:fd}); const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error subiendo '+files[i].name); }
-    catch(e){ setMsg('upMsg',String(e),false); return; }
-    bar.style.width=Math.round((i+1)*100/files.length)+'%'; setMsg('upMsg','Subiendo '+(i+1)+'/'+files.length,true); }
-  input.value=''; filePicked(input,'filesInfo'); setMsg('upMsg','Subida completada.',true); loadFiles(); loadStatus();
+  if (uploadBusy) return;
+  const input = $('files'); const files = Array.from(input.files || []);
+  if (!files.length) { setMsg('upMsg', 'Selecciona al menos una imagen.', false); return; }
+  const btn = $('upBtn'), bar = $('upBar');
+  const total = files.reduce((s, f) => s + (f.size || 0), 0);
+  let done = 0;
+  uploadBusy = true; if (btn) btn.disabled = true;
+  bar.style.width = '0';
+  setMsg('upMsg', 'Preparando ' + files.length + ' archivo(s)...', true);
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    try {
+      await uploadOne(f, pct => {
+        if (pct >= 0.999) {
+          bar.style.width = (total ? Math.round((done + f.size) * 100 / total) : 100) + '%';
+          setMsg('upMsg', 'Guardando ' + f.name + ' en flash...', true);
+        } else {
+          const overall = total ? (done + f.size * pct) * 100 / total : pct * 100;
+          bar.style.width = Math.min(99, Math.round(overall)) + '%';
+          setMsg('upMsg', 'Subiendo ' + (i + 1) + '/' + files.length + ' · ' + f.name + ' · ' + Math.round(pct * 100) + '%', true);
+        }
+      });
+      done += f.size;
+      bar.style.width = (total ? Math.round(done * 100 / total) : 100) + '%';
+      setMsg('upMsg', 'Guardado ' + (i + 1) + '/' + files.length + '.', true);
+    } catch (e) {
+      setMsg('upMsg', 'Error con ' + f.name + ': ' + e.message, false);
+      uploadBusy = false; if (btn) btn.disabled = false;
+      return;
+    }
+  }
+  bar.style.width = '100%';
+  setMsg('upMsg', 'Subida completada: ' + files.length + ' archivo(s).', true);
+  input.value = ''; filePicked(input, 'filesInfo');
+  loadFiles(); loadStatus();
+  uploadBusy = false; if (btn) btn.disabled = false;
 }
 async function loadFirmware(){ try{ const f=await api('/api/firmware'); $('fwVer').textContent=f.version||'--'; $('fwPart').textContent=f.running||'--'; $('fwSlot').textContent=f.next||'--'; $('fwMax').textContent=f.ota_size?(f.ota_size/1048576).toFixed(1)+' MB':'--'; }catch(e){ console.log(e); } }
 function uploadFirmware(){
+  if(fwBusy) return;
   const input=$('fwFile'); const file=input.files&&input.files[0];
   if(!file){ setMsg('fwMsg','Selecciona un firmware .bin.',false); return; }
   if(!/\.bin$/i.test(file.name)){ setMsg('fwMsg','El archivo debe ser .bin.',false); return; }
   if(file.size>3*1024*1024){ setMsg('fwMsg','El firmware supera 3 MB.',false); return; }
-  if(!confirm('Instalar '+file.name+'?\n\nLa placa se reiniciara. No cortes la alimentacion.')) return;
-  const bar=$('fwBar'); bar.style.width='0'; setMsg('fwMsg','Subiendo firmware...',true);
+  if(!confirm('Instalar '+file.name+' ('+fmtSize(file.size)+')?\n\nLa placa se reiniciara. No cortes la alimentacion.')) return;
+  fwBusy=true; const btn=$('fwBtn'); if(btn) btn.disabled=true;
+  const bar=$('fwBar'); bar.style.width='0'; setMsg('fwMsg','Subiendo '+file.name+' ('+fmtSize(file.size)+')...',true);
   const xhr=new XMLHttpRequest(); xhr.open('POST','/firmware');
-  xhr.upload.onprogress=e=>{ if(!e.lengthComputable) return; const p=Math.round(e.loaded*100/e.total); bar.style.width=p+'%'; setMsg('fwMsg','Subiendo '+p+'%',true); };
-  xhr.onload=()=>{ try{ const j=JSON.parse(xhr.responseText||'{}'); if(j.ok){ bar.style.width='100%'; input.value=''; filePicked(input,'fwInfo'); setMsg('fwMsg','Instalado. Reiniciando...',true); } else setMsg('fwMsg',j.error||('Error HTTP '+xhr.status),false); }catch(e){ setMsg('fwMsg','Respuesta invalida',false); } };
-  xhr.onerror=()=>setMsg('fwMsg','Error de red durante la subida.',false);
+  xhr.upload.onprogress=e=>{ if(!e.lengthComputable) return; const p=Math.round(e.loaded*100/e.total); bar.style.width=p+'%';
+    if(p>=100) setMsg('fwMsg','Verificando e instalando...',true);
+    else setMsg('fwMsg','Subiendo '+p+'% · '+file.name,true); };
+  xhr.onload=()=>{ try{ const j=JSON.parse(xhr.responseText||'{}');
+    if(j.ok){ bar.style.width='100%'; input.value=''; filePicked(input,'fwInfo'); setMsg('fwMsg','Instalado. Reiniciando...',true); }
+    else { setMsg('fwMsg',j.error||('Error HTTP '+xhr.status),false); fwBusy=false; if(btn) btn.disabled=false; }
+  }catch(e){ setMsg('fwMsg','Respuesta invalida',false); fwBusy=false; if(btn) btn.disabled=false; } };
+  xhr.onerror=()=>{ setMsg('fwMsg','Error de red durante la subida.',false); fwBusy=false; if(btn) btn.disabled=false; };
+  xhr.onabort=()=>{ setMsg('fwMsg','Subida cancelada.',false); fwBusy=false; if(btn) btn.disabled=false; };
   const fd=new FormData(); fd.append('firmware',file,file.name); xhr.send(fd);
 }
 async function reboot(){ if(!confirm('Reiniciar el panel?')) return; await fetch('/api/reboot',{method:'POST'}); }
