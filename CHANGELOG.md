@@ -6,6 +6,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-06
+
 ### Added
 
 - Panel web Aurora con sidebar, dashboard, tema claro/oscuro y navegacion por secciones.
@@ -16,9 +18,9 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Al entrar en Imagenes por rotacion se abre una foto a pantalla completa y cada vuelta avanza.
 - Configuracion `screenSec` y `slideSec` persistida y editable desde pantalla y web.
 - Cripto con grafica para una sola moneda, rangos 24H/7D/30D/1A y cache de historico.
-- Descarga de historico CoinGecko en tarea de red con parser en PSRAM y downsample a 32 puntos.
+- Descarga de historico CoinGecko en tarea de red con parser en PSRAM y downsample a 64 puntos.
 - La web muestra el mercado actual y confirma la actualizacion de cripto (o el reintento).
-- Corregido el historico: payload de ~30 KB requeria un pool mayor; se usa `getString()` y documento PSRAM de 64 KB.
+- Corregido el historico: el cuerpo `chunked` se descarga a un buffer PSRAM y se parsea alli con un documento de 128 KB.
 - Detalle de cripto al tocar una fila en listas de 2-5 monedas, con boton de volver.
 - Confirmacion real de actualizacion en la web mediante `crypto_seq` y tarjeta de mercado actual.
 - Grafica de cripto estilo CoinMarketCap: 64 puntos, relleno degradado, referencia inicial, precio actual, ejes y volumen.
@@ -51,7 +53,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ### Changed
 
-- El panel web se separa en `src/webui_html.h` (HTML/CSS/JS embebido) en lugar del string monolitico en `webui.cpp`.
+- El panel web se separa en `src/webui_html.h`, `src/webui_css.h` y `src/webui_js.h`, servidos como `/`, `/style.css` y `/app.js`.
 - La navegacion de la pantalla pasa de tabview superior a dock inferior.
 - Paginas de clima/cripto/imagenes reajustadas al area con dock.
 

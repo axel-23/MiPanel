@@ -12,7 +12,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <div class="aurora"></div>
 <div class="app">
 <aside class="sidebar">
-  <a class="brand" href="/"><span class="brand-mark">M</span><span><strong>MiPanel</strong><small>Aurora UI &middot; 1.1</small></span></a>
+  <a class="brand" href="/"><span class="brand-mark">M</span><span><strong>MiPanel</strong><small>Aurora UI &middot; 1.2</small></span></a>
   <nav class="nav" aria-label="Secciones">
     <button class="nav-item active" data-page="dashboard"><svg class="ic"><use href="#i-grid"></use></svg><span>Dashboard</span></button>
     <button class="nav-item" data-page="clima"><svg class="ic"><use href="#i-cloud"></use></svg><span>Clima</span></button>
