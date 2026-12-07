@@ -105,7 +105,9 @@ la grafica se redibuja con el fondo y la rejilla nuevos.
 - Ciudad por defecto: **San Salvador**.
 - La barra superior no lleva engranaje: Ajustes está en el dock.
 - El tema se cambia solo desde **Ajustes > Interfaz**.
-- La ciudad va centrada respecto a la pantalla; la IP va a la derecha, con elipsis si no cabe. La IP completa está en Ajustes.
+- La barra superior muestra solo **hora a la izquierda** y **estado WiFi a la derecha**.
+- El WiFi usa arco + 4 barras según RSSI: verde con buena señal, ámbar media y rojo baja. Sin conexión, el icono se muestra en rojo.
+- No muestra ciudad ni IP: la ciudad va en la cabecera de cada página y la IP completa en Ajustes y en la web.
 
 ### WiFi
 

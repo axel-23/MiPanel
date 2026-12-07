@@ -76,7 +76,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Prevision: 3 dias siguientes sin repetir hoy; mas separacion sobre las tarjetas.
 - [x] Ciudad por defecto San Salvador.
 - [x] Barra superior limpia: sin engranaje ni boton de tema; Ajustes queda en el dock y el tema en Ajustes > Interfaz.
-- [x] Barra superior: ciudad centrada y IP truncada con puntos suspensivos si no cabe.
+- [x] Barra superior: solo hora y WiFi con arco + 4 barras de señal; sin ciudad ni IP.
 - [x] Web separada en HTML, CSS y JS (`webui_html.h`, `webui_css.h`, `webui_js.h`).
 - [x] Detalle de cripto confirmado con toque fisico en la placa.
 

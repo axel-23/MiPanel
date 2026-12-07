@@ -78,8 +78,8 @@ static int       s_nextImage = 0;
 static uint32_t  s_screenAt = 0;
 
 static lv_obj_t* timeLabel = nullptr;
-static lv_obj_t* cityBar = nullptr;
-static lv_obj_t* wifiBar = nullptr;
+static lv_obj_t* wifiArc = nullptr;
+static lv_obj_t* wifiBars[4] = {nullptr};
 
 static lv_obj_t* wxCity = nullptr;
 static lv_obj_t* wxTemp = nullptr;
@@ -860,11 +860,28 @@ static void buildMainScreen() {
 
   lv_obj_t* bar = mkPanel(scrMain, 0, 0, 480, 34, C_PANEL, 0);
   lv_obj_set_style_border_width(bar, 0, 0);
-  timeLabel = mkLabel(bar, "--:--", &lv_font_montserrat_16, C_TEXT, 8, 4, 80, 26);
-  cityBar = mkLabel(bar, "MiPanel", &lv_font_montserrat_16, C_MUTED, 96, 4, 288, 26, LV_TEXT_ALIGN_CENTER);
-  lv_label_set_long_mode(cityBar, LV_LABEL_LONG_DOT);
-  wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_12, C_MUTED, 384, 7, 92, 20, LV_TEXT_ALIGN_RIGHT);
-  lv_label_set_long_mode(wifiBar, LV_LABEL_LONG_DOT);
+  timeLabel = mkLabel(bar, "--:--", &lv_font_montserrat_18, C_TEXT, 10, 3, 100, 28);
+  lv_obj_t* wifi = lv_obj_create(bar);
+  lv_obj_set_pos(wifi, 416, 4);
+  lv_obj_set_size(wifi, 54, 26);
+  lv_obj_set_style_bg_opa(wifi, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(wifi, 0, 0);
+  lv_obj_set_style_pad_all(wifi, 0, 0);
+  lv_obj_clear_flag(wifi, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(wifi, LV_OBJ_FLAG_CLICKABLE);
+  wifiArc = mkLabel(wifi, LV_SYMBOL_WIFI, &lv_font_montserrat_16, C_MUTED, 0, 1, 24, 24);
+  for (int i = 0; i < 4; i++) {
+    wifiBars[i] = lv_obj_create(wifi);
+    lv_obj_set_pos(wifiBars[i], 28 + i * 6, 24 - (6 + i * 4));
+    lv_obj_set_size(wifiBars[i], 3, 6 + i * 4);
+    lv_obj_set_style_radius(wifiBars[i], 1, 0);
+    lv_obj_set_style_border_width(wifiBars[i], 0, 0);
+    lv_obj_set_style_pad_all(wifiBars[i], 0, 0);
+    lv_obj_clear_flag(wifiBars[i], LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(wifiBars[i], LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(wifiBars[i], lv_color_hex(C_LINE), 0);
+    lv_obj_set_style_bg_opa(wifiBars[i], LV_OPA_30, 0);
+  }
 
   lv_obj_t* content = lv_obj_create(scrMain);
   lv_obj_set_pos(content, 0, 34);
@@ -1075,6 +1092,8 @@ static void buildWifiScreen() {
 }
 
 /* ---------------- updates ---------------- */
+static void updateWifiBars();
+
 static void updateClock() {
   time_t now = std::time(nullptr);
   int32_t off = DEF_UTC_OFFSET;
@@ -1092,9 +1111,28 @@ static void updateClock() {
       lv_label_set_text(timeLabel, b);
     }
   }
-  if (wifiBar) {
-    if (g_wifi.connected) lv_label_set_text(wifiBar, g_wifi.ip.c_str());
-    else lv_label_set_text(wifiBar, "AP");
+  updateWifiBars();
+}
+
+static void updateWifiBars() {
+  int level = 0;
+  if (g_wifi.connected) {
+    int rssi = g_wifi.rssi;
+    if (rssi >= -55) level = 4;
+    else if (rssi >= -65) level = 3;
+    else if (rssi >= -75) level = 2;
+    else if (rssi >= -85) level = 1;
+    if (level == 0) level = 1;
+  }
+  uint32_t color = level >= 3 ? C_GREEN : (level == 2 ? C_YELLOW : C_RED);
+  if (wifiArc) {
+    lv_obj_set_style_text_color(wifiArc, lv_color_hex(g_wifi.connected ? C_MUTED : C_RED), 0);
+  }
+  for (int i = 0; i < 4; i++) {
+    if (!wifiBars[i]) continue;
+    bool on = i < level;
+    lv_obj_set_style_bg_color(wifiBars[i], lv_color_hex(on ? color : C_LINE), 0);
+    lv_obj_set_style_bg_opa(wifiBars[i], on ? LV_OPA_COVER : LV_OPA_30, 0);
   }
 }
 
@@ -1122,7 +1160,6 @@ static void updateWeather() {
 
   String city = mpRemoveAccents(w.city);
   if (wxCity) lv_label_set_text(wxCity, city.c_str());
-  if (cityBar) lv_label_set_text(cityBar, city.c_str());
   char buf[40];
   if (wxTemp) {
     snprintf(buf, sizeof(buf), "%.0f\xC2\xB0", w.temp);
