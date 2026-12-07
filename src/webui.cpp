@@ -60,6 +60,8 @@ static bool upReserve(size_t need) {
 }
 
 #include "webui_html.h"
+#include "webui_css.h"
+#include "webui_js.h"
 
 static void sendJson(int code, const String& body) {
   server.sendHeader("Cache-Control", "no-store");
@@ -651,6 +653,14 @@ static void handleNotFound() {
 
 void webuiBegin() {
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/style.css", HTTP_GET, []() {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "text/css", WEB_CSS);
+  });
+  server.on("/app.js", HTTP_GET, []() {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "application/javascript", WEB_JS);
+  });
   server.on("/api/config", HTTP_GET, handleConfigGet);
   server.on("/api/config", HTTP_POST, handleConfigPost);
   server.on("/api/geocode", HTTP_GET, handleGeocode);
