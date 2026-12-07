@@ -42,6 +42,9 @@ static uint8_t     s_gifTrans = 0;
    solo se vuelca la franja central; al ocultarse hay que volcar el canvas
    completo o las franjas superior/inferior se quedan congeladas. */
 static bool        s_chromeVisible = true;
+static uint16_t*   s_dimBuf = nullptr;
+static uint16_t*   s_dimLut = nullptr;
+static uint16_t    s_dimLutPercent = 0xFFFF;
 static const uint16_t CANVAS_BG565 = 0x0862; // 0x0B0F14 en RGB565
 
 volatile int g_gifDbgHasT = -1, g_gifDbgTrans = -1, g_gifDbgBg = -1, g_gifDbgDisp = -1;
@@ -107,12 +110,42 @@ static void pngDrawCB(PNGDRAW* pDraw) {
 
 static void gifBlitToPanel() {
   if (!s_canvasBuf) return;
-  // Con brillo < 100 se pinta via LVGL para que el overlay de brillo cubra
-  // tambien los GIF (a 100 se mantiene el volcado directo sin tearing).
-  if (displayGetBrightness() < 100) {
-    if (s_canvas) lv_obj_invalidate(s_canvas);
-    return;
+  const uint16_t* src = s_canvasBuf;
+  uint8_t br = displayGetBrightness();
+  if (br < 100) {
+    // Antes se repintaba via LVGL, lo que producia temblor/tearing. Ahora se
+    // atenua el buffer y se sigue volcando directo entre VSYNC.
+    if (!s_dimBuf) {
+      s_dimBuf = (uint16_t*)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2,
+                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    if (!s_dimLut) {
+      s_dimLut = (uint16_t*)heap_caps_malloc(65536 * sizeof(uint16_t),
+                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    if (!s_dimBuf || !s_dimLut) {
+      if (s_canvas) lv_obj_invalidate(s_canvas);
+      return;
+    }
+    if (s_dimLutPercent != br) {
+      uint32_t factor = (uint32_t)br * 256 / 100;
+      for (uint32_t c = 0; c < 65536; c++) {
+        uint32_t r = (c >> 11) & 0x1F;
+        uint32_t g = (c >> 5) & 0x3F;
+        uint32_t b = c & 0x1F;
+        r = (r * factor) >> 8;
+        g = (g * factor) >> 8;
+        b = (b * factor) >> 8;
+        s_dimLut[c] = (uint16_t)((r << 11) | (g << 5) | b);
+      }
+      s_dimLutPercent = br;
+    }
+    const uint16_t* s = s_canvasBuf;
+    uint16_t* d = s_dimBuf;
+    for (uint32_t i = 0; i < (uint32_t)SCREEN_W * SCREEN_H; i++) d[i] = s_dimLut[s[i]];
+    src = s_dimBuf;
   }
+
   uint32_t f0 = displayFrameCount();
   uint32_t start = micros();
   while (displayFrameCount() == f0) {
@@ -121,9 +154,9 @@ static void gifBlitToPanel() {
   // Con las barras visibles solo hace falta la zona central; si estan ocultas
   // se actualiza el canvas completo (si no, las franjas quedan pegadas).
   if (s_chromeVisible) {
-    displayDrawBitmap(0, 44, SCREEN_W, 380, s_canvasBuf + 44 * SCREEN_W);
+    displayDrawBitmap(0, 44, SCREEN_W, 380, src + 44 * SCREEN_W);
   } else {
-    displayDrawBitmap(0, 0, SCREEN_W, SCREEN_H, s_canvasBuf);
+    displayDrawBitmap(0, 0, SCREEN_W, SCREEN_H, src);
   }
 }
 
