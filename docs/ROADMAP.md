@@ -91,6 +91,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Escaneo WiFi asincrono en pantalla y web; ya no falla cuando la red guardada no esta cerca.
 - [x] Web de configuracion fluida con el AP activo: reintentos STA con espera creciente y pausa con cliente AP.
 - [x] Compilacion en Linux (`Esp.h`) y puerto serie multiplataforma.
+- [x] GIF de hasta 2048 px de ancho (diamond.gif era 594x594) se decodifican y recortan al centro.
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
 

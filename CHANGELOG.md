@@ -22,6 +22,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 - `platformio.ini` ya no fija `upload_port = COM5`; el puerto se detecta solo en Linux y Windows.
 - Compilacion en Linux: `ESP.h` pasa a `Esp.h` (el sistema de archivos distingue mayusculas).
+- `diamond.gif` y `minecraftdiamond.gif` (594x594) fallaban con "Error al decodificar": AnimatedGIF limitaba el ancho a 480 px. Ahora admite hasta 2048 px y se registra el codigo de error del decoder.
 
 ## [1.2.0] - 2026-12-06
 
