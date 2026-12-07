@@ -1,7 +1,7 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-06**  
-Rama activa: **`feat/ui-aurora`** (`a3c6dc7`)  
+Rama activa: **`feat/ui-aurora`** (`fc28929`)  
 Base estable: **`main`** (`4831df6`, tag `v1.1.0`)
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
@@ -65,6 +65,16 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] `docs/fixes/` con notas de correcciones tecnicas.
 - [x] Sistema de diseño rescatado del prototipo y actualizado a las decisiones reales.
 
+### QA visual
+
+- [x] Pantalla: clima, cripto, lista de 5 monedas, imagenes, ajustes y teclado WiFi.
+- [x] Visor con JPG 480x480, GIF y controles.
+- [x] Web: dashboard, clima, cripto, imagenes, ajustes y firmware.
+- [x] Tema claro en pantalla y web.
+- [x] Responsive web comprobado a 390 px (navegacion, dashboard, cripto y grafica).
+- [x] Corregidos: "1 moneda", ayuda de Imagenes, bordes del tema claro, etiquetas del visor, horas 24H y bloque "Ir a" redundante.
+- [ ] Validar el detalle de cripto con un toque real (no hay inyeccion tactil remota).
+
 ### Correcciones relevantes
 
 - [x] 30D no mostraba historico: se usa `interval=daily` (31 puntos).
@@ -76,15 +86,6 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Confirmacion de guardado de cripto en la web.
 
 ## Pendiente
-
-### Prioridad alta
-
-- [ ] **QA visual completa**:
-      - Las 4 paginas de la pantalla a 480x480.
-      - Lista de 5 monedas con scroll.
-      - Teclado WiFi, visor con imagenes grandes y GIF.
-      - Web en escritorio, movil y tema claro.
-      - Ajustar desbordes, tamanos y textos.
 
 ### Pulido / opcional
 
@@ -118,5 +119,6 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-1. Revisar el resultado visual del tema claro en la placa.
+1. Revisar el tema claro en la placa y elegir el tema por defecto.
 2. Cerrar version, capturas, merge y tag.
+3. Opcional: cache por rango, sparklines, SHA256/token OTA y estabilidad electrica.
