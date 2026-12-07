@@ -24,7 +24,7 @@
 /* ---------------- display ---------------- */
 #define GFX_BL_PIN 38
 #define BL_LEDC_CH 7
-#define BL_LEDC_FREQ 5000
+#define BL_LEDC_FREQ 150
 #define BL_LEDC_RES 8
 Arduino_ESP32RGBPanel* bus = new Arduino_ESP32RGBPanel(
     39 /* CS */, 48 /* SCK */, 47 /* SDA */,
@@ -58,6 +58,8 @@ void displaySetBrightness(uint8_t percent) {
   s_brightness = percent;
   // El PWM lineal se percibe demasiado oscuro en valores medios: 70 % daba
   // 70 % de duty y parecia casi apagado. La curva 0.6 hace 70 % -> ~81 %.
+  // 150 Hz: algunos lotes del 4848S040 no siguen PWM rapido y se apagan
+  // por debajo del 85-95 % (ESPHome/Guition usan 150 Hz).
   uint32_t duty = 0;
   if (percent > 0) {
     duty = (uint32_t)(255.0f * powf((float)percent / 100.0f, 0.6f) + 0.5f);
