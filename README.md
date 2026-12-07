@@ -198,6 +198,7 @@ La configuracion real se guarda en `/config.json` y se edita desde la web.
 
 - El panel RGB usa **un unico framebuffer en PSRAM**. Los GIF se vuelcan directamente al panel entre las barras del visor y sincronizados con el callback de frame del LCD para evitar tearing.
 - La escritura en flash bloquea PSRAM; por eso las subidas se guardan primero en PSRAM y la flash se escribe con la retroiluminacion apagada.
+- La captura de pantalla se lee del framebuffer del panel, por eso incluye los GIF que se dibujan directamente y no solo la capa LVGL.
 - `Arduino_GFX` esta parcheado en `lib/` con `setFrameDoneCallback()` para la sincronizacion VSYNC.
 - La UI usa texto ASCII en pantalla: las fuentes Montserrat incluidas solo traen ASCII + simbolos.
 - OTA dual app0/app1; el slot inactivo se sobrescribe en cada subida.

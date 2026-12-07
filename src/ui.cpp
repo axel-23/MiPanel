@@ -965,6 +965,7 @@ static void buildViewerScreen() {
 static void showViewerControls() {
   if (viewerTop) lv_obj_clear_flag(viewerTop, LV_OBJ_FLAG_HIDDEN);
   if (viewerBot) lv_obj_clear_flag(viewerBot, LV_OBJ_FLAG_HIDDEN);
+  imagesSetChromeVisible(true);
   viewerControlsVisible = true;
   viewerControlsAt = millis();
 }
@@ -972,6 +973,7 @@ static void showViewerControls() {
 static void hideViewerControls() {
   if (viewerTop) lv_obj_add_flag(viewerTop, LV_OBJ_FLAG_HIDDEN);
   if (viewerBot) lv_obj_add_flag(viewerBot, LV_OBJ_FLAG_HIDDEN);
+  imagesSetChromeVisible(false);
   viewerControlsVisible = false;
 }
 
@@ -1450,6 +1452,7 @@ void uiOpenViewer(int index) {
     lv_refr_now(NULL);
   }
   imagesSetActive(true);
+  imagesSetChromeVisible(true);
   imagesShow(index);
   if (viewerIndex) lv_label_set_text_fmt(viewerIndex, "%d/%d", imagesCurrent() + 1, imagesCount());
   if (viewerPlay) {
@@ -1465,6 +1468,7 @@ void uiCloseViewer() {
   int n = imagesCount();
   if (n > 0) s_nextImage = (imagesCurrent() + 1) % n;
   s_autoViewer = false;
+  imagesSetChromeVisible(true);
   imagesSetActive(false);
   imagesClose();
   showViewerControls();
