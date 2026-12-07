@@ -493,10 +493,13 @@ async function loadFiles(){
   try{ const j=await api('/api/files',{signal:ctl.signal}); const box=$('fileList'); box.innerHTML='';
     renderDashboardImages(j.files);
     if(!j.files.length){ box.innerHTML='<div class="muted" style="padding:10px 0">Sin imagenes.</div>'; return; }
-    for(const f of j.files){ const d=document.createElement('div'); d.className='file'; const s=document.createElement('span'); s.textContent=f.name+'  ('+(f.size/1024).toFixed(1)+' KB)';
+    for(const f of j.files){
+      const d=document.createElement('div'); d.className='file';
+      const n=document.createElement('span'); n.className='fname'; n.textContent=f.name;
+      const z=document.createElement('span'); z.className='fsize'; z.textContent=(f.size/1024).toFixed(1)+' KB';
       const v=document.createElement('button'); v.className='btn'; v.textContent='Ver'; v.onclick=()=>showFile(f.name);
       const b=document.createElement('button'); b.className='btn danger'; b.textContent='Borrar'; b.onclick=()=>deleteFile(f.name);
-      d.appendChild(s); d.appendChild(v); d.appendChild(b); box.appendChild(d); }
+      d.appendChild(n); d.appendChild(z); d.appendChild(v); d.appendChild(b); box.appendChild(d); }
   }catch(e){ console.log(e); }
   finally{ clearTimeout(timeout); filesBusy = false; }
 }
