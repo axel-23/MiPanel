@@ -143,15 +143,24 @@ static void put32(uint8_t* p, uint32_t v) {
 static uint8_t s_shotRow[SCREEN_W * 3];
 
 bool screenshotSave() {
-  if (!s_shotBuf) {
-    s_shotBuf = (uint16_t*)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2,
-                                            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!s_shotBuf) return false;
+  lv_refr_now(NULL);  // asegura que LVGL haya pintado lo pendiente
+  // Leer el framebuffer real del panel: incluye lo que LVGL pinta y los GIF
+  // que se vuelcan directamente a pantalla. Si no estuviera disponible, se
+  // captura lo ultimo que pinto LVGL.
+  uint16_t* fb = gfx ? gfx->getFramebuffer() : nullptr;
+  if (!fb) {
+    if (!s_shotBuf) {
+      s_shotBuf = (uint16_t*)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2,
+                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+      if (!s_shotBuf) return false;
+    }
+    s_shotCapture = true;
+    lv_obj_invalidate(lv_scr_act());
+    lv_refr_now(NULL);
+    s_shotCapture = false;
+    fb = s_shotBuf;
   }
-  s_shotCapture = true;
-  lv_obj_invalidate(lv_scr_act());
-  lv_refr_now(NULL);
-  s_shotCapture = false;
+  if (!fb) return false;
 
   File f = LittleFS.open("/screenshot.bmp", "w");
   if (!f) return false;
@@ -171,7 +180,7 @@ bool screenshotSave() {
   f.write(hdr, 54);
 
   for (int y = SCREEN_H - 1; y >= 0; y--) {
-    const uint16_t* src = &s_shotBuf[y * SCREEN_W];
+    const uint16_t* src = &fb[y * SCREEN_W];
     for (int x = 0; x < SCREEN_W; x++) {
       uint16_t p = src[x];
       uint8_t r = (p >> 11) & 0x1F;

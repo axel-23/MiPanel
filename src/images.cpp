@@ -38,6 +38,10 @@ static int         s_prevX = 0, s_prevY = 0, s_prevW = 0, s_prevH = 0;
 static uint8_t     s_prevDisposal = 0;
 static bool        s_gifHasTrans = false;
 static uint8_t     s_gifTrans = 0;
+/* Las barras del visor tapan 44 px arriba y 56 abajo. Con las barras visibles
+   solo se vuelca la franja central; al ocultarse hay que volcar el canvas
+   completo o las franjas superior/inferior se quedan congeladas. */
+static bool        s_chromeVisible = true;
 static const uint16_t CANVAS_BG565 = 0x0862; // 0x0B0F14 en RGB565
 
 volatile int g_gifDbgHasT = -1, g_gifDbgTrans = -1, g_gifDbgBg = -1, g_gifDbgDisp = -1;
@@ -108,8 +112,13 @@ static void gifBlitToPanel() {
   while (displayFrameCount() == f0) {
     if ((uint32_t)(micros() - start) > 30000) break;
   }
-  // Solo la zona visible entre las barras superior/inferior.
-  displayDrawBitmap(0, 44, SCREEN_W, 380, s_canvasBuf + 44 * SCREEN_W);
+  // Con las barras visibles solo hace falta la zona central; si estan ocultas
+  // se actualiza el canvas completo (si no, las franjas quedan pegadas).
+  if (s_chromeVisible) {
+    displayDrawBitmap(0, 44, SCREEN_W, 380, s_canvasBuf + 44 * SCREEN_W);
+  } else {
+    displayDrawBitmap(0, 0, SCREEN_W, SCREEN_H, s_canvasBuf);
+  }
 }
 
 static void gifDrawCB(GIFDRAW* d) {
@@ -376,6 +385,10 @@ void imagesAttachViewer(lv_obj_t* canvas, lv_obj_t* nameLabel, lv_obj_t* statusL
 
 void imagesSetActive(bool active) {
   s_active = active;
+}
+
+void imagesSetChromeVisible(bool visible) {
+  s_chromeVisible = visible;
 }
 
 static void failImage(const String& name, const String& why) {

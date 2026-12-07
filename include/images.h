@@ -19,6 +19,7 @@ size_t imagesUsedBytes();
 lv_obj_t* imagesCreateCanvas(lv_obj_t* parent);
 void imagesAttachViewer(lv_obj_t* canvas, lv_obj_t* nameLabel, lv_obj_t* statusLabel);
 void imagesSetActive(bool active);
+void imagesSetChromeVisible(bool visible);
 bool imagesShow(int index);
 bool imagesLastOk();
 String imagesLastError();

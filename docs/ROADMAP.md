@@ -92,6 +92,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Web de configuracion fluida con el AP activo: reintentos STA con espera creciente y pausa con cliente AP.
 - [x] Compilacion en Linux (`Esp.h`) y puerto serie multiplataforma.
 - [x] GIF de hasta 2048 px de ancho (diamond.gif era 594x594) se decodifican y recortan al centro.
+- [x] Visor GIF sin franjas congeladas al ocultar los controles; captura desde el framebuffer del panel.
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
 
