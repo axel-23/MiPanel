@@ -93,6 +93,9 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ### Pulido / opcional
 
+- [ ] Paridad visual alta con el demo (iconos, tipografia, arte del clima).
+      Evaluacion y plan en [OPTIONAL-UI-PARITY.md](OPTIONAL-UI-PARITY.md).
+      No planificado por ahora.
 - [ ] Cache de historico por rango tambien en la pantalla (la web ya cachea).
 - [ ] Sparklines en la lista de 2-5 monedas.
 - [ ] Cache servidor por moneda/rango para reducir aun mas las peticiones a CoinGecko.
