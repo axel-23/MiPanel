@@ -81,6 +81,7 @@ bool configLoad() {
   if (doc.containsKey("screenSec"))   g_cfg.screenSec = doc["screenSec"].as<uint16_t>();
   if (doc.containsKey("utcOffset"))   g_cfg.utcOffset = doc["utcOffset"].as<int32_t>();
   if (doc.containsKey("tzName"))      g_cfg.tzName = doc["tzName"].as<String>();
+  if (doc.containsKey("lightTheme"))  g_cfg.lightTheme = doc["lightTheme"].as<bool>();
   sanitizeConfig();
   return true;
 }
@@ -105,6 +106,7 @@ String configJson() {
   doc["screenSec"] = g_cfg.screenSec;
   doc["utcOffset"] = g_cfg.utcOffset;
   doc["tzName"] = g_cfg.tzName;
+  doc["lightTheme"] = g_cfg.lightTheme;
   String out;
   serializeJson(doc, out);
   configUnlock();
@@ -128,6 +130,7 @@ bool configSave() {
   doc["screenSec"] = g_cfg.screenSec;
   doc["utcOffset"] = g_cfg.utcOffset;
   doc["tzName"] = g_cfg.tzName;
+  doc["lightTheme"] = g_cfg.lightTheme;
   configUnlock();
 
   File f = LittleFS.open(CONFIG_FILE, "w");
@@ -155,6 +158,7 @@ bool configApplyJson(const String& json) {
   if (doc.containsKey("screenSec"))  g_cfg.screenSec = doc["screenSec"].as<uint16_t>();
   if (doc.containsKey("utcOffset"))  g_cfg.utcOffset = doc["utcOffset"].as<int32_t>();
   if (doc.containsKey("tzName"))     g_cfg.tzName = doc["tzName"].as<String>();
+  if (doc.containsKey("lightTheme")) g_cfg.lightTheme = doc["lightTheme"].as<bool>();
   sanitizeConfig();
   configUnlock();
   return configSave();

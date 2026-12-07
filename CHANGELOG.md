@@ -32,6 +32,10 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Pagina Clima con clima actual y prevision de 3 dias, ademas del formulario.
 - Endpoint `/api/image` para miniaturas de la galeria en la web.
 - Carga inicial de la web secuencial para reducir picos de peticiones.
+- Tema claro en la pantalla 480x480, con toggle en Ajustes y persistencia en `/config.json`.
+- Endpoint `/api/theme` para cambiar el tema de la pantalla.
+- QA visual: corregido "1 moneda", texto de ayuda de Imagenes, bordes del tema claro, etiquetas del visor y horas del grafico 24H.
+- Eliminado el bloque "Ir a" del dashboard web, redundante con la navegacion.
 
 ### Fixed
 

@@ -14,6 +14,7 @@ struct AppConfig {
   uint16_t screenSec  = DEF_SCREEN_SEC;
   int32_t  utcOffset  = DEF_UTC_OFFSET;
   String  tzName      = DEF_TZ;
+  bool     lightTheme = false;
 };
 
 extern AppConfig g_cfg;

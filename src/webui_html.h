@@ -248,16 +248,6 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       </section>
     </div>
 
-    <section class="card">
-      <div class="card-head"><div><span class="tag">Accesos</span><h2>Ir a</h2></div></div>
-      <div class="quick-grid">
-        <button class="quick" data-goto="clima"><svg class="ic"><use href="#i-cloud"></use></svg><b>Clima</b><span>Ciudad y prevision</span></button>
-        <button class="quick" data-goto="cripto"><svg class="ic"><use href="#i-coin"></use></svg><b>Cripto</b><span>Monedas y divisa</span></button>
-        <button class="quick" data-goto="imagenes"><svg class="ic"><use href="#i-image"></use></svg><b>Imagenes</b><span>Galeria LittleFS</span></button>
-        <button class="quick" data-goto="firmware"><svg class="ic"><use href="#i-chip"></use></svg><b>Firmware</b><span>OTA y rescate USB</span></button>
-        <button class="quick" data-goto="ajustes"><svg class="ic"><use href="#i-settings"></use></svg><b>Ajustes</b><span>WiFi y sistema</span></button>
-      </div>
-    </section>
   </section>
 
   <section class="page" id="page-clima">
@@ -509,7 +499,11 @@ function chartErrorText(err){
 }
 function fmtChartTime(ts,range){
   const d=new Date(ts*1000);
-  if(range===0) return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  if(range===0){
+    const t=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    const sameDay=d.toDateString()===new Date().toDateString();
+    return sameDay?t:(d.toLocaleDateString([], {day:'numeric',month:'short'})+' '+t);
+  }
   return d.toLocaleDateString([], {day:'numeric',month:'short'});
 }
 async function loadChart(force){

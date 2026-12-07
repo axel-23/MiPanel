@@ -566,6 +566,12 @@ static void handleWifiScreen() {
   sendJson(200, "{\"ok\":true}");
 }
 
+static void handleTheme() {
+  bool light = server.arg("light").toInt() != 0;
+  uiSetTheme(light);
+  sendJson(200, light ? "{\"ok\":true,\"theme\":\"light\"}" : "{\"ok\":true,\"theme\":\"dark\"}");
+}
+
 static void handleTab() {
   int n = server.arg("n").toInt();
   uiShowTab(n);
@@ -665,6 +671,7 @@ void webuiBegin() {
   server.on("/screenshot.bmp", HTTP_GET, handleScreenshotFile);
   server.on("/api/wifiscreen", HTTP_GET, handleWifiScreen);
   server.on("/api/tab", HTTP_GET, handleTab);
+  server.on("/api/theme", HTTP_GET, handleTheme);
   server.on("/api/debug", HTTP_GET, handleDebug);
   server.on("/api/wifi", HTTP_POST, handleWifiPost);
   server.on("/api/reboot", HTTP_POST, handleReboot);

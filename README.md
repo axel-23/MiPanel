@@ -12,7 +12,7 @@ Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima,
 - **WiFi** configurable por teclado tactil y por web.
 - **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
 - **OTA dual app0/app1** con subida de firmware `.bin` desde la web. Sin recovery WiFi: si falla, recuperacion por USB-C.
-- **UI LVGL 8.3** con dock inferior: Clima / Cripto / Imagenes / Ajustes.
+- **UI LVGL 8.3** con dock inferior: Clima / Cripto / Imagenes / Ajustes, con tema oscuro/claro persistente.
 - **Panel web Aurora** con navegacion por secciones, tema claro/oscuro y OTA.
 
 ## Capturas
@@ -156,6 +156,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/close` | cerrar visor |
 | GET | `/api/next` / `/api/prev` | siguiente / anterior imagen |
 | GET | `/api/tab?n=0..3` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes); `&r=0..3` fija el rango de la grafica |
+| GET | `/api/theme?light=0|1` | cambiar el tema de la pantalla (persistente) |
 | GET | `/api/history?id=...&r=0..3` | historico de precio y volumen (64 puntos) para la web |
 | GET | `/api/screenshot` | guardar captura en `/screenshot.bmp` |
 | GET | `/screenshot.bmp` | descargar la captura |

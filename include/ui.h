@@ -11,5 +11,6 @@ bool uiViewerActive();
 void uiShowWifi();
 void uiShowTab(int n);
 void uiSetCryptoRange(int r);
+void uiSetTheme(bool light);
 void uiToast(const char* msg);
 String uiDebugInfo();

@@ -13,16 +13,46 @@
 #include "util.h"
 
 /* ---------------- colours ---------------- */
-static const uint32_t C_BG     = 0x0B0F14;
-static const uint32_t C_PANEL  = 0x141B24;
-static const uint32_t C_PANEL2 = 0x1B2633;
-static const uint32_t C_TEXT   = 0xE5E7EB;
-static const uint32_t C_MUTED  = 0x94A3B8;
-static const uint32_t C_ACCENT = 0x22D3EE;
-static const uint32_t C_GREEN  = 0x22C55E;
-static const uint32_t C_RED    = 0xEF4444;
-static const uint32_t C_YELLOW = 0xFBBF24;
-static const uint32_t C_BLUE   = 0x60A5FA;
+static bool     s_lightTheme = false;
+static uint32_t C_BG     = 0x0B0F14;
+static uint32_t C_PANEL  = 0x141B24;
+static uint32_t C_PANEL2 = 0x1B2633;
+static uint32_t C_TEXT   = 0xE5E7EB;
+static uint32_t C_MUTED  = 0x94A3B8;
+static uint32_t C_LINE   = 0x263244;
+static uint32_t C_ACCENT = 0x22D3EE;
+static uint32_t C_GREEN  = 0x22C55E;
+static uint32_t C_RED    = 0xEF4444;
+static uint32_t C_YELLOW = 0xFBBF24;
+static uint32_t C_BLUE   = 0x60A5FA;
+
+static void paletteApply() {
+  if (s_lightTheme) {
+    C_BG     = 0xF3F7FC;
+    C_PANEL  = 0xFFFFFF;
+    C_PANEL2 = 0xEAF2FB;
+    C_TEXT   = 0x0F172A;
+    C_MUTED  = 0x5B6B82;
+    C_LINE   = 0xD6E2EE;
+    C_ACCENT = 0x0891B2;
+    C_GREEN  = 0x059669;
+    C_RED    = 0xE11D48;
+    C_YELLOW = 0xF59E0B;
+    C_BLUE   = 0x2563EB;
+  } else {
+    C_BG     = 0x0B0F14;
+    C_PANEL  = 0x141B24;
+    C_PANEL2 = 0x1B2633;
+    C_TEXT   = 0xE5E7EB;
+    C_MUTED  = 0x94A3B8;
+    C_LINE   = 0x263244;
+    C_ACCENT = 0x22D3EE;
+    C_GREEN  = 0x22C55E;
+    C_RED    = 0xEF4444;
+    C_YELLOW = 0xFBBF24;
+    C_BLUE   = 0x60A5FA;
+  }
+}
 
 /* ---------------- objects ---------------- */
 static lv_obj_t* scrMain = nullptr;
@@ -41,6 +71,7 @@ static lv_obj_t* settingsIp = nullptr;
 static lv_obj_t* settingsVersion = nullptr;
 static lv_obj_t* settingsScreen = nullptr;
 static lv_obj_t* settingsSlide = nullptr;
+static lv_obj_t* settingsTheme = nullptr;
 static int       s_curTab = 0;
 static bool      s_autoViewer = false;
 static int       s_nextImage = 0;
@@ -142,7 +173,7 @@ static lv_obj_t* mkPanel(lv_obj_t* parent, int x, int y, int w, int h,
   lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
   lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(o, 1, 0);
-  lv_obj_set_style_border_color(o, lv_color_hex(0x263244), 0);
+  lv_obj_set_style_border_color(o, lv_color_hex(C_LINE), 0);
   lv_obj_set_style_radius(o, radius, 0);
   lv_obj_set_style_pad_all(o, 0, 0);
   lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
@@ -158,7 +189,7 @@ static lv_obj_t* mkButton(lv_obj_t* parent, const char* text, int x, int y, int 
   lv_obj_set_style_bg_color(b, lv_color_hex(primary ? C_ACCENT : C_PANEL2), 0);
   lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(b, 1, 0);
-  lv_obj_set_style_border_color(b, lv_color_hex(primary ? C_ACCENT : 0x263244), 0);
+  lv_obj_set_style_border_color(b, lv_color_hex(primary ? C_ACCENT : C_LINE), 0);
   lv_obj_set_style_shadow_width(b, 0, 0);
   lv_obj_set_style_pad_all(b, 0, 0);
   lv_obj_t* l = lv_label_create(b);
@@ -168,6 +199,49 @@ static lv_obj_t* mkButton(lv_obj_t* parent, const char* text, int x, int y, int 
   lv_obj_center(l);
   if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
   return b;
+}
+
+static uint32_t themeQ(uint32_t hex) {
+  return lv_color_to32(lv_color_hex(hex));
+}
+
+static uint32_t themeMap(uint32_t c) {
+  struct Pair { uint32_t dark, light; };
+  static const Pair pairs[] = {
+    {0x0B0F14, 0xF3F7FC}, {0x141B24, 0xFFFFFF}, {0x1B2633, 0xEAF2FB},
+    {0xE5E7EB, 0x0F172A}, {0x94A3B8, 0x5B6B82}, {0x263244, 0xD6E2EE},
+    {0x22D3EE, 0x0891B2}, {0x22C55E, 0x059669}, {0xEF4444, 0xE11D48},
+    {0xFBBF24, 0xF59E0B}, {0x60A5FA, 0x2563EB},
+  };
+  for (const Pair& p : pairs) {
+    if (c == themeQ(p.dark) || c == themeQ(p.light)) {
+      return themeQ(s_lightTheme ? p.light : p.dark);
+    }
+  }
+  return c;
+}
+
+static void themeApplyObj(lv_obj_t* obj) {
+  if (!obj) return;
+  const lv_part_t parts[2] = {LV_PART_MAIN, LV_PART_ITEMS};
+  for (int pi = 0; pi < 2; pi++) {
+    lv_part_t part = parts[pi];
+    if (lv_obj_get_style_bg_opa(obj, part) > LV_OPA_TRANSP) {
+      uint32_t c = lv_color_to32(lv_obj_get_style_bg_color(obj, part));
+      uint32_t n = themeMap(c);
+      if (n != c) lv_obj_set_style_bg_color(obj, lv_color_hex(n), part);
+    }
+    uint32_t t = lv_color_to32(lv_obj_get_style_text_color(obj, part));
+    uint32_t tn = themeMap(t);
+    if (tn != t) lv_obj_set_style_text_color(obj, lv_color_hex(tn), part);
+    if (lv_obj_get_style_border_width(obj, part) > 0) {
+      uint32_t b = lv_color_to32(lv_obj_get_style_border_color(obj, part));
+      uint32_t bn = themeMap(b);
+      if (bn != b) lv_obj_set_style_border_color(obj, lv_color_hex(bn), part);
+    }
+  }
+  uint32_t n = lv_obj_get_child_cnt(obj);
+  for (uint32_t i = 0; i < n; i++) themeApplyObj(lv_obj_get_child(obj, i));
 }
 
 static void addCircle(lv_obj_t* p, int x, int y, int d, uint32_t color) {
@@ -435,9 +509,9 @@ static void drawHistoryChart(const CoinHistory& h) {
   if (!coinCanvas || !s_chartBuf || h.count < 2) return;
   const uint16_t bg = chart565(C_PANEL);
   const uint16_t line = chart565(h.change >= 0 ? C_GREEN : C_RED);
-  const uint16_t grid = chart565(0x334155);
+  const uint16_t grid = chart565(s_lightTheme ? 0xD6E2EE : 0x334155);
   const uint16_t muted = chart565(C_MUTED);
-  const uint16_t gray = chart565(0x94A3B8);
+  const uint16_t gray = chart565(s_lightTheme ? 0x64748B : 0x94A3B8);
 
   for (int i = 0; i < CHART_W * CHART_H; i++) s_chartBuf[i].full = bg;
 
@@ -612,7 +686,7 @@ static void buildImagesTab(lv_obj_t* tab) {
   imgCount = mkLabel(tab, "0 imagenes", &lv_font_montserrat_14, C_MUTED, 16, 38, 448, 18);
   mkButton(tab, "Abrir visor", 16, 62, 150, 38, cbOpenFirst, nullptr, true);
   mkButton(tab, "Actualizar", 178, 62, 120, 38, cbImagesRefresh, nullptr);
-  mkLabel(tab, "Sube archivos por la web", &lv_font_montserrat_14, C_MUTED, 310, 68, 154, 26);
+  mkLabel(tab, "Sube por la web", &lv_font_montserrat_14, C_MUTED, 310, 68, 154, 26);
 
   imgList = lv_obj_create(tab);
   lv_obj_set_pos(imgList, 16, 108);
@@ -675,6 +749,8 @@ static void cbCycleSlide(lv_event_t*) {
   uiToast((String("Imagenes: ") + fmtSec(v)).c_str());
 }
 
+static void cbTheme(lv_event_t* e);
+
 static void buildSettingsPage(lv_obj_t* page) {
   styleTab(page);
   mkLabel(page, "Ajustes", &lv_font_montserrat_20, C_TEXT, 16, 8, 300, 26);
@@ -697,8 +773,8 @@ static void buildSettingsPage(lv_obj_t* page) {
   settingsVersion = mkLabel(sys, "Firmware --", &lv_font_montserrat_12, C_MUTED, 12, 44, 424, 18);
 
   lv_obj_t* act = mkPanel(page, 16, 302, 448, 66, C_PANEL, 14);
-  mkLabel(act, "Acciones", &lv_font_montserrat_16, C_TEXT, 12, 4, 200, 20);
-  mkButton(act, "Teclado WiFi", 12, 28, 200, 30, cbWifiSettings, nullptr);
+  mkLabel(act, "Interfaz", &lv_font_montserrat_16, C_TEXT, 12, 4, 200, 20);
+  settingsTheme = mkButton(act, "Tema: Oscuro", 12, 28, 200, 30, cbTheme, nullptr);
   mkButton(act, "Reiniciar", 236, 28, 200, 30, cbReboot, nullptr);
 }
 
@@ -771,6 +847,10 @@ static void updateSettings() {
     lv_obj_t* l = lv_obj_get_child(settingsSlide, 0);
     if (l) lv_label_set_text(l, fmtSec(sl).c_str());
   }
+  if (settingsTheme) {
+    lv_obj_t* l = lv_obj_get_child(settingsTheme, 0);
+    if (l) lv_label_set_text(l, s_lightTheme ? "Tema: Claro" : "Tema: Oscuro");
+  }
 }
 
 /* ---------------- build main screen ---------------- */
@@ -840,7 +920,7 @@ static void buildViewerScreen() {
   lv_obj_clear_flag(top, LV_OBJ_FLAG_SCROLLABLE);
   viewerTop = top;
   mkButton(top, LV_SYMBOL_LEFT, 0, 0, 44, 44, cbBackViewer, nullptr);
-  viewerName = mkLabel(top, "Sin imagenes", &lv_font_montserrat_16, C_TEXT, 52, 8, 410, 28);
+  viewerName = mkLabel(top, "Sin imagenes", &lv_font_montserrat_16, 0xE5E7EB, 52, 8, 410, 28);
 
   lv_obj_t* bot = lv_obj_create(scrViewer);
   lv_obj_set_pos(bot, 0, 424);
@@ -855,8 +935,8 @@ static void buildViewerScreen() {
   mkButton(bot, LV_SYMBOL_LEFT, 10, 8, 56, 40, cbPrev, nullptr);
   viewerPlay = mkButton(bot, LV_SYMBOL_PAUSE, 74, 8, 64, 40, cbPlay, nullptr, true);
   mkButton(bot, LV_SYMBOL_RIGHT, 146, 8, 56, 40, cbNext, nullptr);
-  viewerIndex = mkLabel(bot, "0/0", &lv_font_montserrat_16, C_TEXT, 214, 12, 60, 26, LV_TEXT_ALIGN_CENTER);
-  viewerInfo = mkLabel(bot, "", &lv_font_montserrat_14, C_MUTED, 280, 14, 190, 24, LV_TEXT_ALIGN_RIGHT);
+  viewerIndex = mkLabel(bot, "0/0", &lv_font_montserrat_16, 0xE5E7EB, 214, 12, 60, 26, LV_TEXT_ALIGN_CENTER);
+  viewerInfo = mkLabel(bot, "", &lv_font_montserrat_14, 0x94A3B8, 280, 14, 190, 24, LV_TEXT_ALIGN_RIGHT);
 
   imagesAttachViewer(viewerCanvas, viewerName, viewerInfo);
   lv_obj_add_event_cb(viewerCanvas, cbViewerTap, LV_EVENT_CLICKED, nullptr);
@@ -918,7 +998,7 @@ static void wifiRefreshList() {
     lv_obj_set_style_radius(b, 8, 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(C_PANEL), 0);
     lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_border_color(b, lv_color_hex(0x263244), 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(C_LINE), 0);
     lv_obj_set_style_shadow_width(b, 0, 0);
     lv_obj_set_style_pad_all(b, 0, 0);
     lv_obj_add_event_cb(b, cbWifiNet, LV_EVENT_CLICKED, (void*)(intptr_t)idx);
@@ -968,7 +1048,7 @@ static void buildWifiScreen() {
   lv_textarea_set_placeholder_text(wifiPass, "Contrasena");
   lv_obj_set_style_bg_color(wifiPass, lv_color_hex(C_PANEL2), 0);
   lv_obj_set_style_text_color(wifiPass, lv_color_hex(C_TEXT), 0);
-  lv_obj_set_style_border_color(wifiPass, lv_color_hex(0x263244), 0);
+  lv_obj_set_style_border_color(wifiPass, lv_color_hex(C_LINE), 0);
   lv_obj_set_style_border_width(wifiPass, 1, 0);
   lv_obj_set_style_radius(wifiPass, 8, 0);
   lv_obj_set_style_text_font(wifiPass, &lv_font_montserrat_16, 0);
@@ -987,7 +1067,7 @@ static void buildWifiScreen() {
   lv_obj_set_style_pad_all(wifiKb, 4, 0);
   lv_obj_set_style_bg_color(wifiKb, lv_color_hex(C_PANEL2), LV_PART_ITEMS);
   lv_obj_set_style_text_color(wifiKb, lv_color_hex(C_TEXT), LV_PART_ITEMS);
-  lv_obj_set_style_border_color(wifiKb, lv_color_hex(0x263244), LV_PART_ITEMS);
+  lv_obj_set_style_border_color(wifiKb, lv_color_hex(C_LINE), LV_PART_ITEMS);
   lv_obj_set_style_border_width(wifiKb, 1, LV_PART_ITEMS);
   lv_obj_set_style_radius(wifiKb, 6, LV_PART_ITEMS);
   lv_obj_set_style_bg_color(wifiKb, lv_color_hex(C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
@@ -1185,7 +1265,8 @@ static void updateCrypto() {
 
     if (coinUpdated) {
       String t = mpTimeHM(updated, off);
-      lv_label_set_text_fmt(coinUpdated, "Actualizado %s  |  %d monedas", t.c_str(), n);
+      lv_label_set_text_fmt(coinUpdated, "Actualizado %s  |  %d %s", t.c_str(), n,
+                            n == 1 ? "moneda" : "monedas");
     }
     return;
   }
@@ -1220,6 +1301,34 @@ static void updateCrypto() {
   }
 }
 
+void uiSetTheme(bool light) {
+  configLock();
+  g_cfg.lightTheme = light;
+  configUnlock();
+  configSave();
+  if (light == s_lightTheme) {
+    updateSettings();
+    return;
+  }
+
+  s_lightTheme = light;
+  paletteApply();
+  themeApplyObj(scrMain);
+  themeApplyObj(scrWifi);
+  if (scrMain) lv_obj_set_style_bg_color(scrMain, lv_color_hex(C_BG), 0);
+  if (scrWifi) lv_obj_set_style_bg_color(scrWifi, lv_color_hex(C_BG), 0);
+  dockSetActive(s_curTab);
+  updateWeather();
+  updateCrypto();
+  updateSettings();
+  updateClock();
+  uiToast(s_lightTheme ? "Tema claro" : "Tema oscuro");
+}
+
+static void cbTheme(lv_event_t*) {
+  uiSetTheme(!s_lightTheme);
+}
+
 void uiImagesChanged() {
   int n = imagesCount();
   if (imgCount) lv_label_set_text_fmt(imgCount, "%d imagenes", n);
@@ -1236,7 +1345,7 @@ void uiImagesChanged() {
         lv_obj_set_style_radius(b, 8, 0);
         lv_obj_set_style_bg_color(b, lv_color_hex(C_PANEL), 0);
         lv_obj_set_style_border_width(b, 1, 0);
-        lv_obj_set_style_border_color(b, lv_color_hex(0x263244), 0);
+        lv_obj_set_style_border_color(b, lv_color_hex(C_LINE), 0);
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_set_style_pad_all(b, 0, 0);
         lv_obj_add_event_cb(b, cbImageOpen, LV_EVENT_CLICKED, (void*)(intptr_t)i);
@@ -1363,6 +1472,10 @@ void uiToast(const char* msg) {
 }
 
 void uiBegin() {
+  configLock();
+  s_lightTheme = g_cfg.lightTheme;
+  configUnlock();
+  paletteApply();
   buildMainScreen();
   buildViewerScreen();
   buildWifiScreen();

@@ -42,6 +42,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Galeria 2x2, visor inmersivo, controles auto-ocultos y soporte GIF.
 - [x] Rotacion de imagenes y de pantallas, persistida y configurable.
 - [x] Teclado WiFi tactil y pantalla de ajustes con estado/version/reinicio.
+- [x] Tema claro/oscuro persistente desde Ajustes y por `/api/theme`.
 
 ### Web
 
@@ -85,12 +86,6 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
       - Web en escritorio, movil y tema claro.
       - Ajustar desbordes, tamanos y textos.
 
-### Decision abierta
-
-- [ ] **Tema claro en la pantalla 480x480**.
-      La web ya lo tiene. En LVGL los colores estan fijos y requiere reaplicar
-      estilos o reconstruir paginas. Confirmar si se quiere antes de hacerlo.
-
 ### Pulido / opcional
 
 - [ ] Cache de historico por rango tambien en la pantalla (la web ya cachea).
@@ -123,6 +118,5 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-1. QA visual de pantalla y web.
-2. Decidir tema claro de la pantalla.
-3. Cerrar version, merge y tag.
+1. Revisar el resultado visual del tema claro en la placa.
+2. Cerrar version, capturas, merge y tag.

@@ -43,8 +43,10 @@ contrastaron con el codigo real; las propuestas descartadas se marcan al final.
 | Rojo | `0xEF4444` |
 | Ambar | `0xFBBF24` |
 
-La pantalla usa actualmente solo tema oscuro. El tema claro esta pendiente y
-requiere reaplicar estilos LVGL (los colores se fijan al crear los objetos).
+La pantalla soporta tema oscuro y claro. El cambio se hace desde **Ajustes >
+Interfaz** o por `/api/theme` y se guarda en `/config.json` como `lightTheme`.
+Al cambiar, se recorren los estilos LVGL y se reaplica la paleta; el canvas de
+la grafica se redibuja con el fondo y la rejilla nuevos.
 
 ## Tipografia
 
@@ -128,7 +130,7 @@ No conviene llevar:
 | Rollback | Posible con bootloader | Sin rollback visible; recuperacion USB |
 | Recovery WiFi | No | No; USB-C con BOOT + RST |
 | microSD | Opcional | No implementada; fuera de alcance |
-| Tema claro pantalla | Abierto | Pendiente de decision |
+| Tema claro pantalla | Abierto | Implementado y persistente |
 | Cache historico | Por moneda/rango con TTL | Web: 2 min; pantalla: ultimo rango |
 | Seguridad OTA | Token + SHA256 | Pendiente; hoy solo tamano/formato |
 | 30D | `interval=daily` si disponible | Implementado |
