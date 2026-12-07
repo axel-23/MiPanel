@@ -112,7 +112,7 @@ static bool fetchWeather(WeatherData& out) {
            "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,"
            "weather_code,wind_speed_10m"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min"
-           "&timezone=auto&forecast_days=3&wind_speed_unit=kmh",
+           "&timezone=auto&forecast_days=4&wind_speed_unit=kmh",
            lat, lon);
 
   String payload;
@@ -154,11 +154,13 @@ static bool fetchWeather(WeatherData& out) {
   JsonArray codes = doc["daily"]["weather_code"].as<JsonArray>();
   JsonArray tmax = doc["daily"]["temperature_2m_max"].as<JsonArray>();
   JsonArray tmin = doc["daily"]["temperature_2m_min"].as<JsonArray>();
-  for (size_t i = 0; i < 3 && i < dates.size(); i++) {
-    out.days[i].date = dates[i].as<String>();
-    out.days[i].code = codes[i].as<int>();
-    out.days[i].tmax = tmax[i].as<float>();
-    out.days[i].tmin = tmin[i].as<float>();
+  // El primer dia de Open-Meteo es hoy; la pantalla muestra los 3 siguientes.
+  for (size_t i = 0; i < 3 && (i + 1) < dates.size(); i++) {
+    size_t src = i + 1;
+    out.days[i].date = dates[src].as<String>();
+    out.days[i].code = codes[src].as<int>();
+    out.days[i].tmax = tmax[src].as<float>();
+    out.days[i].tmin = tmin[src].as<float>();
     out.dayCount++;
   }
   out.valid = true;

@@ -24,14 +24,14 @@
 #define MAX_IMAGES  96
 
 /* Defaults */
-#define DEF_CITY        "Madrid"
-#define DEF_LAT         40.4165f
-#define DEF_LON         -3.70256f
+#define DEF_CITY        "San Salvador"
+#define DEF_LAT         13.6893f
+#define DEF_LON         -89.1871f
 #define DEF_COINS       "bitcoin,ethereum,solana"
 #define DEF_CURRENCY    "eur"
 #define DEF_WEATHER_MIN 10
 #define DEF_CRYPTO_SEC  120
 #define DEF_SLIDE_SEC   10
 #define DEF_SCREEN_SEC  30
-#define DEF_UTC_OFFSET  3600
-#define DEF_TZ          "Europe/Madrid"
+#define DEF_UTC_OFFSET  -21600
+#define DEF_TZ          "America/El_Salvador"

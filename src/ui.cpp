@@ -80,6 +80,7 @@ static uint32_t  s_screenAt = 0;
 static lv_obj_t* timeLabel = nullptr;
 static lv_obj_t* cityBar = nullptr;
 static lv_obj_t* wifiBar = nullptr;
+static lv_obj_t* topThemeBtn = nullptr;
 
 static lv_obj_t* wxCity = nullptr;
 static lv_obj_t* wxTemp = nullptr;
@@ -409,12 +410,10 @@ static void cbWifiClose(lv_event_t*) {
   if (scrMain) lv_scr_load_anim(scrMain, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 200, 0, false);
 }
 
-static void cbSettings(lv_event_t*) { uiShowTab(3); }
-
 /* ---------------- build weather tab ---------------- */
 static void buildWeatherTab(lv_obj_t* tab) {
   styleTab(tab);
-  wxCity = mkLabel(tab, "Madrid", &lv_font_montserrat_20, C_TEXT, 0, 6, 480, 26, LV_TEXT_ALIGN_CENTER);
+  wxCity = mkLabel(tab, "San Salvador", &lv_font_montserrat_20, C_TEXT, 0, 6, 480, 26, LV_TEXT_ALIGN_CENTER);
   wxIcon = lv_obj_create(tab);
   lv_obj_set_pos(wxIcon, 18, 40);
   lv_obj_set_size(wxIcon, 104, 104);
@@ -435,11 +434,11 @@ static void buildWeatherTab(lv_obj_t* tab) {
   mkLabel(w, "VIENTO", &lv_font_montserrat_14, C_MUTED, 10, 5, 196, 18);
   wxWind = mkLabel(w, "--", &lv_font_montserrat_18, C_TEXT, 10, 24, 196, 26);
 
-  mkLabel(tab, "Proximos 3 dias", &lv_font_montserrat_16, C_MUTED, 16, 214, 448, 20);
+  mkLabel(tab, "Proximos 3 dias", &lv_font_montserrat_16, C_MUTED, 16, 230, 448, 18);
 
   for (int i = 0; i < 3; i++) {
     int x = 16 + i * 156;
-    lv_obj_t* card = mkPanel(tab, x, 236, 136, 112, C_PANEL, 12);
+    lv_obj_t* card = mkPanel(tab, x, 252, 136, 104, C_PANEL, 12);
     wxDayName[i] = mkLabel(card, "--", &lv_font_montserrat_16, C_TEXT, 8, 3, 120, 20);
     wxDayIcon[i] = lv_obj_create(card);
     lv_obj_set_pos(wxDayIcon[i], 48, 18);
@@ -451,7 +450,7 @@ static void buildWeatherTab(lv_obj_t* tab) {
     wxDayTemp[i] = mkLabel(card, "--/--", &lv_font_montserrat_18, C_TEXT, 8, 58, 120, 24, LV_TEXT_ALIGN_CENTER);
     wxDayDesc[i] = mkLabel(card, "", &lv_font_montserrat_14, C_MUTED, 4, 82, 128, 18, LV_TEXT_ALIGN_CENTER);
   }
-  wxUpdated = mkLabel(tab, "", &lv_font_montserrat_14, C_MUTED, 16, 356, 448, 18, LV_TEXT_ALIGN_RIGHT);
+  wxUpdated = mkLabel(tab, "", &lv_font_montserrat_14, C_MUTED, 16, 358, 448, 18, LV_TEXT_ALIGN_RIGHT);
 }
 
 /* ---------------- build crypto tab ---------------- */
@@ -851,6 +850,10 @@ static void updateSettings() {
     lv_obj_t* l = lv_obj_get_child(settingsTheme, 0);
     if (l) lv_label_set_text(l, s_lightTheme ? "Tema: Claro" : "Tema: Oscuro");
   }
+  if (topThemeBtn) {
+    lv_obj_t* l = lv_obj_get_child(topThemeBtn, 0);
+    if (l) lv_label_set_text(l, s_lightTheme ? "Claro" : "Oscuro");
+  }
 }
 
 /* ---------------- build main screen ---------------- */
@@ -862,10 +865,10 @@ static void buildMainScreen() {
 
   lv_obj_t* bar = mkPanel(scrMain, 0, 0, 480, 34, C_PANEL, 0);
   lv_obj_set_style_border_width(bar, 0, 0);
-  timeLabel = mkLabel(bar, "--:--", &lv_font_montserrat_16, C_TEXT, 10, 4, 110, 26);
-  cityBar = mkLabel(bar, "MiPanel", &lv_font_montserrat_16, C_MUTED, 120, 4, 210, 26, LV_TEXT_ALIGN_CENTER);
-  wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_14, C_MUTED, 330, 6, 104, 22, LV_TEXT_ALIGN_RIGHT);
-  mkButton(bar, LV_SYMBOL_SETTINGS, 438, 2, 38, 30, cbSettings, nullptr);
+  timeLabel = mkLabel(bar, "--:--", &lv_font_montserrat_16, C_TEXT, 8, 4, 92, 26);
+  cityBar = mkLabel(bar, "MiPanel", &lv_font_montserrat_16, C_MUTED, 100, 4, 180, 26, LV_TEXT_ALIGN_CENTER);
+  wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_14, C_MUTED, 282, 6, 118, 22, LV_TEXT_ALIGN_RIGHT);
+  topThemeBtn = mkButton(bar, "Oscuro", 404, 2, 72, 30, cbTheme, nullptr);
 
   lv_obj_t* content = lv_obj_create(scrMain);
   lv_obj_set_pos(content, 0, 34);
