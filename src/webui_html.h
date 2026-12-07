@@ -219,7 +219,12 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   <section class="page" id="page-ajustes">
     <div class="two-col">
       <section class="card">
-        <div class="card-head"><div><span class="tag">Red</span><h2>WiFi</h2></div><span class="badge ok">Conectado</span></div>
+        <div class="card-head"><div><span class="tag">Red</span><h2>WiFi</h2></div><span class="badge" id="wifiBadge">--</span></div>
+        <label>Redes cercanas</label>
+        <div class="row" style="margin-bottom:10px">
+          <select id="wScan" onchange="pickWifi()"><option value="">Pulsa Buscar redes</option></select>
+          <button class="btn" onclick="scanWifi()">Buscar</button>
+        </div>
         <label>Red (SSID)</label><input id="wSsid" placeholder="Nombre de la red">
         <label>Contrasena</label><input id="wPass" type="password" placeholder="Contrasena">
         <div class="row" style="margin-top:12px">
@@ -227,10 +232,10 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           <button class="btn" onclick="forgetWifi()">Olvidar red</button>
         </div>
         <div class="msg" id="wMsg"></div>
-        <div class="hint">Tambien puedes usar el teclado tactil del panel. <button class="btn" style="height:26px;padding:0 8px;font-size:10px;margin-left:4px" onclick="openWifiScreen()">Abrir teclado</button></div>
+        <div class="hint">La busqueda puede desconectar el panel unos segundos; la pagina reintenta sola. Tambien puedes usar el teclado tactil del panel. <button class="btn" style="height:26px;padding:0 8px;font-size:10px;margin-left:4px" onclick="openWifiScreen()">Abrir teclado</button></div>
       </section>
       <section class="card">
-        <div class="card-head"><div><span class="tag">Sistema</span><h2>Panel</h2></div><span class="badge">v1.1.0</span></div>
+        <div class="card-head"><div><span class="tag">Sistema</span><h2>Panel</h2></div><span class="badge" id="verBadge">v1.2.0</span></div>
         <div class="status">
           <b>IP</b><span id="stIp2">--</span>
           <b>AP</b><span id="stAp2">--</span>

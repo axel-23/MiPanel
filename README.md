@@ -76,7 +76,7 @@ MiPanel/
 | `src/webui_html.h` | Estructura HTML del panel Aurora |
 | `src/webui_css.h` | CSS del panel, servido en `/style.css` |
 | `src/webui_js.h` | JavaScript del panel, servido en `/app.js` |
-| `src/wifi_manager.cpp` | AP+STA, teclado, credenciales |
+| `src/wifi_manager.cpp` | AP+STA, escaneo, teclado, credenciales |
 | `src/app_config.cpp` | `/config.json` en LittleFS |
 | `src/util.cpp` | Formatos, acentos, tiempo, tamano |
 
@@ -89,6 +89,14 @@ cd MiPanel
 pio run
 pio run -t upload
 ```
+
+En **Linux** el puerto se detecta solo: `/dev/ttyUSB0` con adaptadores CH340/CP210x o `/dev/ttyACM0` con USB nativo. El `upload_port = COM5` de Windows ya no se usa. Si PlatformIO no detecta la placa, descomenta `upload_port` y `monitor_port` en `platformio.ini` y ajusta el dispositivo. Si no tienes permiso sobre el puerto:
+
+```bash
+sudo usermod -aG dialout $USER   # cerrar sesion y volver a entrar
+```
+
+En **Windows** se sigue usando el `COMx` que asigne el sistema. `pio device monitor` abre el puerto a 115200 con decodificador de excepciones.
 
 - Placa: `esp32-s3-devkitc-1`.
 - Flash: 16 MB, modo QIO 80 MHz.
@@ -103,10 +111,12 @@ pio run -t upload
 
 1. La placa crea el AP **`MiPanel-XXXX`** con clave **`12345678`**.
 2. Conectate y abre **http://192.168.4.1**.
-3. En la web, seccion **WiFi**, escribe SSID y contrasena y pulsa **Conectar y guardar**.
-4. Tambien puedes usar el **teclado tactil**: engranaje (arriba a la derecha) > Configurar WiFi.
+3. En la web, seccion **Ajustes > WiFi**, pulsa **Buscar** para ver las redes cercanas, elige una (o escribe el SSID) y su contrasena. Pulsa **Conectar y guardar**.
+4. Tambien puedes usar el **teclado tactil**: dock > Ajustes > Configurar WiFi. La lista de redes se busca sola al abrir la pantalla; el boton **Buscar** la actualiza.
 
-La placa mantiene el AP de configuracion y se conecta automaticamente a la red guardada (AP+STA), incluso tras un OTA o si el router tarda en arrancar. Si la conexion falla, reintenta cada 20 s sin reiniciar ni bloquear el AP.
+La placa mantiene el AP de configuracion y se conecta automaticamente a la red guardada (AP+STA), incluso tras un OTA o si el router tarda en arrancar. Si la conexion falla, reintenta con espera creciente (20 s, 40 s... hasta 5 min) y **pausa los intentos mientras hay un cliente conectado al AP**, para que la web de configuracion no se corte. Al guardar una red, la conexion se intenta de inmediato.
+
+> Al buscar redes, la radio recorre canales y el AP puede perder la conexion unos segundos. La pantalla y la web esperan y reintentan solas; las redes encontradas se guardan en cache hasta 2 min para no repetir el corte.
 
 ## Panel web
 
@@ -170,6 +180,8 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |
 | GET | `/api/debug` | informacion de depuracion |
 | POST | `/api/wifi` | `{"ssid":"...","pass":"..."}` o `{"forget":true}` |
+| GET | `/api/wifi/scan` | inicia el escaneo o devuelve la cache (`?force=1` fuerza uno nuevo) |
+| GET | `/api/wifi/scan/result` | resultado del escaneo (`running:true` mientras busca) |
 | POST | `/api/reboot` | reiniciar |
 
 ## Configuracion
@@ -188,7 +200,7 @@ La configuracion real se guarda en `/config.json` y se edita desde la web.
 - La escritura en flash bloquea PSRAM; por eso las subidas se guardan primero en PSRAM y la flash se escribe con la retroiluminacion apagada.
 - `Arduino_GFX` esta parcheado en `lib/` con `setFrameDoneCallback()` para la sincronizacion VSYNC.
 - La UI usa texto ASCII en pantalla: las fuentes Montserrat incluidas solo traen ASCII + simbolos.
-- No hay OTA (app factory unica).
+- OTA dual app0/app1; el slot inactivo se sobrescribe en cada subida.
 - Limite de subida: 6 MB por archivo.
 
 ## Git

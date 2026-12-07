@@ -5,6 +5,7 @@ Notas tecnicas de los bugs corregidos durante el desarrollo. Cada una se anadio 
 | Fix | Rama | Documento |
 |---|---|---|
 | Teclado WiFi fuera de pantalla | `fix/wifi-keyboard` | [wifi-keyboard.md](wifi-keyboard.md) |
+| Escaneo WiFi vacio y web lenta con AP | `fix/wifi-scan` | [wifi-scan.md](wifi-scan.md) |
 | Transparencia/disposal de GIF | `fix/gif-compositing` | [gif-compositing.md](gif-compositing.md) |
 | Temblor de GIF por VSYNC | `fix/gif-vsync` | [gif-vsync.md](gif-vsync.md) |
 | Tearing al subir imagenes | `fix/upload-tearing` | [upload-tearing.md](upload-tearing.md) |

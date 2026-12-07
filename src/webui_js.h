@@ -287,6 +287,9 @@ async function loadStatus(){
     const ip=s.wifi&&s.wifi.connected?s.wifi.ip:(s.ap||'--');
     $('stIp').textContent=ip; $('stAp').textContent=s.ap||'--';
     $('stWifi').textContent=s.wifi&&s.wifi.connected?(s.wifi.ssid+' ('+s.wifi.rssi+' dBm)'):'sin conectar';
+    const wOn=s.wifi&&s.wifi.connected;
+    const wb=$('wifiBadge'); if(wb){ wb.textContent=wOn?'Conectado':'Sin conectar'; wb.className='badge '+(wOn?'ok':'warn'); }
+    const vb=$('verBadge'); if(vb) vb.textContent=s.version?'v'+s.version:'--';
     $('stHeap').textContent=((s.heap||0)/1024).toFixed(0)+' KB';
     $('stPsram').textContent=((s.psram||0)/1024).toFixed(0)+' KB';
     const store=((s.storage.used||0)/1048576).toFixed(1)+' / '+((s.storage.total||0)/1048576).toFixed(1)+' MB';
@@ -354,6 +357,57 @@ async function geocode(){
     $('cCity').value=j.name; $('cLat').value=j.lat.toFixed(4); $('cLon').value=j.lon.toFixed(4);
     setMsg('cMsg',j.name+', '+(j.country||'')+'  ('+j.lat.toFixed(2)+', '+j.lon.toFixed(2)+')',true);
   }catch(e){ setMsg('cMsg',String(e),false); }
+}
+let wifiScanBusy=false;
+function fillWifiScan(nets){
+  const sel=$('wScan'); if(!sel) return;
+  sel.innerHTML='';
+  const ph=document.createElement('option'); ph.value='';
+  ph.textContent=nets.length?('Elige una red ('+nets.length+')'):'No se encontraron redes';
+  sel.appendChild(ph);
+  for(const n of nets){
+    const o=document.createElement('option');
+    o.value=n.ssid; o.textContent=n.ssid+'  ('+n.rssi+' dBm)'+(n.secure?'':'  abierta');
+    sel.appendChild(o);
+  }
+}
+function finishWifiScan(){ wifiScanBusy=false; const sel=$('wScan'); if(sel) sel.disabled=false; }
+async function scanWifi(){
+  const sel=$('wScan'); if(!sel || wifiScanBusy) return;
+  wifiScanBusy=true; sel.disabled=true;
+  sel.innerHTML='<option value="">Buscando...</option>';
+  setMsg('wMsg','Buscando redes...',true);
+  // El escaneo pausa el AP: la respuesta puede perderse, por eso luego se
+  // consulta el resultado con reintentos hasta que vuelva la conexion.
+  try{
+    const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),2500);
+    await fetch('/api/wifi/scan?force=1',{signal:ctl.signal});
+    clearTimeout(t);
+  }catch(e){}
+  pollWifiScan(0);
+}
+async function pollWifiScan(attempt){
+  if(attempt>30){ setMsg('wMsg','La busqueda tardo demasiado. Pulsa Buscar de nuevo.',false); finishWifiScan(); return; }
+  try{
+    const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),3000);
+    const r=await fetch('/api/wifi/scan/result',{signal:ctl.signal}); clearTimeout(t);
+    const j=await r.json();
+    if(j.running){ setTimeout(()=>pollWifiScan(attempt+1),1200); return; }
+    if(r.status===503){ setMsg('wMsg',j.error||'No se pudo buscar redes. Pulsa Buscar de nuevo.',false); finishWifiScan(); return; }
+    if(!j.ok) throw new Error(j.error||('HTTP '+r.status));
+    const nets=j.networks||[];
+    fillWifiScan(nets);
+    setMsg('wMsg',nets.length?('Redes encontradas: '+nets.length+'. Elige una.'):'No se encontraron redes. Acerca el panel al router.',nets.length>0);
+    finishWifiScan();
+  }catch(e){
+    // Durante el escaneo el AP puede cortarse unos segundos: reintentar.
+    setTimeout(()=>pollWifiScan(attempt+1),1500);
+  }
+}
+function pickWifi(){
+  const v=$('wScan').value; if(!v) return;
+  $('wSsid').value=v;
+  const p=$('wPass'); if(p){ p.value=''; p.focus(); }
 }
 async function connectWifi(){
   const ssid=$('wSsid').value.trim(); const pass=$('wPass').value; if(!ssid) return; setMsg('wMsg','Conectando a '+ssid+'...',true);

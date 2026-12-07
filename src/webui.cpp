@@ -6,7 +6,7 @@
 #include <esp_ota_ops.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
-#include <ESP.h>
+#include <Esp.h>
 #include <esp_heap_caps.h>
 #include <time.h>
 #include "config.h"
@@ -625,6 +625,62 @@ static void handleDelete() {
   sendJson(ok ? 200 : 404, ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"no existe\"}");
 }
 
+static void sendWifiScanCache() {
+  DynamicJsonDocument doc(4096);
+  doc["ok"] = true;
+  doc["running"] = false;
+  doc["age_ms"] = wifiScanCacheAge();
+  JsonArray arr = doc.createNestedArray("networks");
+  int n = wifiScanCachedCount();
+  for (int i = 0; i < n; i++) {
+    JsonObject o = arr.createNestedObject();
+    o["ssid"] = wifiScanCachedSSID(i);
+    o["rssi"] = wifiScanCachedRSSI(i);
+    o["secure"] = wifiScanCachedSecure(i);
+  }
+  String out;
+  serializeJson(doc, out);
+  sendJson(200, out);
+}
+
+static void handleWifiScan() {
+  // El escaneo pausa el AP unos segundos y puede perder la conexion HTTP que
+  // lo pidio. Por eso se inicia en segundo plano y la web consulta despues.
+  bool force = server.hasArg("force");
+  if (!force && wifiScanCacheFresh(120000)) {
+    sendWifiScanCache();
+    return;
+  }
+  if (wifiScanState() != MP_WIFI_SCAN_RUNNING) {
+    if (!wifiScanStart()) {
+      sendJson(503, "{\"ok\":false,\"error\":\"No se pudo iniciar la busqueda.\"}");
+      return;
+    }
+  }
+  sendJson(200, "{\"ok\":true,\"running\":true}");
+}
+
+static void handleWifiScanResult() {
+  int st = wifiScanState();
+  if (st == MP_WIFI_SCAN_RUNNING) {
+    sendJson(200, "{\"ok\":true,\"running\":true}");
+    return;
+  }
+  if (st == MP_WIFI_SCAN_FAILED) {
+    sendJson(503, "{\"ok\":false,\"error\":\"No se pudo buscar redes. Reintenta.\"}");
+    return;
+  }
+  if (wifiScanCacheFresh(120000)) {
+    sendWifiScanCache();
+    return;
+  }
+  if (!wifiScanStart()) {
+    sendJson(503, "{\"ok\":false,\"error\":\"No se pudo iniciar la busqueda.\"}");
+    return;
+  }
+  sendJson(200, "{\"ok\":true,\"running\":true}");
+}
+
 static void handleWifiPost() {
   String body = server.arg("plain");
   DynamicJsonDocument doc(512);
@@ -684,6 +740,8 @@ void webuiBegin() {
   server.on("/api/theme", HTTP_GET, handleTheme);
   server.on("/api/debug", HTTP_GET, handleDebug);
   server.on("/api/wifi", HTTP_POST, handleWifiPost);
+  server.on("/api/wifi/scan", HTTP_GET, handleWifiScan);
+  server.on("/api/wifi/scan/result", HTTP_GET, handleWifiScanResult);
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/favicon.ico", HTTP_GET, []() { server.send(204, "text/plain", ""); });
   server.onNotFound(handleNotFound);
