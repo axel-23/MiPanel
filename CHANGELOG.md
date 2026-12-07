@@ -36,6 +36,10 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Endpoint `/api/theme` para cambiar el tema de la pantalla.
 - QA visual: corregido "1 moneda", texto de ayuda de Imagenes, bordes del tema claro, etiquetas del visor y horas del grafico 24H.
 - Eliminado el bloque "Ir a" del dashboard web, redundante con la navegacion.
+- Prevision de clima: se muestran los 3 dias siguientes (Lun/Mar/Mie), sin repetir el dia actual.
+- Ciudad por defecto San Salvador y zona horaria America/El_Salvador.
+- La barra superior sustituye el engranaje de Ajustes por un boton de tema; Ajustes sigue en el dock.
+- Separado el panel web en `webui_html.h`, `webui_css.h` y `webui_js.h`, servidos como `/`, `/style.css` y `/app.js`.
 
 ### Fixed
 

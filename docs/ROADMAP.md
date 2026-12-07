@@ -73,6 +73,10 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Tema claro en pantalla y web.
 - [x] Responsive web comprobado a 390 px (navegacion, dashboard, cripto y grafica).
 - [x] Corregidos: "1 moneda", ayuda de Imagenes, bordes del tema claro, etiquetas del visor, horas 24H y bloque "Ir a" redundante.
+- [x] Prevision: 3 dias siguientes sin repetir hoy; mas separacion sobre las tarjetas.
+- [x] Ciudad por defecto San Salvador.
+- [x] Barra superior sin engranaje; el boton de tema ocupa ese lugar y Ajustes queda en el dock.
+- [x] Web separada en HTML, CSS y JS (`webui_html.h`, `webui_css.h`, `webui_js.h`).
 - [ ] Validar el detalle de cripto con un toque real (no hay inyeccion tactil remota).
 
 ### Correcciones relevantes

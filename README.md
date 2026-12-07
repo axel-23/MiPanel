@@ -45,7 +45,9 @@ MiPanel/
   partitions.csv          OTA dual 3 MB + 3 MB + LittleFS ~10 MB
   include/                cabeceras del proyecto + lv_conf.h
   src/                    main.cpp y modulos .cpp
-  src/webui_html.h        panel web Aurora (HTML/CSS/JS embebido)
+  src/webui_html.h        estructura HTML del panel web
+  src/webui_css.h         estilos del panel web
+  src/webui_js.h          logica JavaScript del panel web
   lib/                    librerias locales (Arduino_GFX parcheado, decoders, etc.)
   docs/
     ROADMAP.md            estado, hecho, pendiente y fuera de alcance
@@ -68,7 +70,9 @@ MiPanel/
 | `src/net_crypto.cpp` | CoinGecko |
 | `src/images.cpp` | LittleFS, JPEGDEC/PNGdec/AnimatedGIF, canvas LVGL |
 | `src/webui.cpp` | Servidor HTTP, API, OTA y subida de imagenes |
-| `src/webui_html.h` | Panel web Aurora (HTML/CSS/JS embebido) |
+| `src/webui_html.h` | Estructura HTML del panel Aurora |
+| `src/webui_css.h` | CSS del panel, servido en `/style.css` |
+| `src/webui_js.h` | JavaScript del panel, servido en `/app.js` |
 | `src/wifi_manager.cpp` | AP+STA, teclado, credenciales |
 | `src/app_config.cpp` | `/config.json` en LittleFS |
 | `src/util.cpp` | Formatos, acentos, tiempo, tamano |
@@ -106,7 +110,7 @@ La placa mantiene el AP de configuracion y se conecta automaticamente a la red g
 Diseno **Aurora** con sidebar en escritorio, navegacion superior en pantallas estrechas y tema claro/oscuro.
 
 - **Dashboard**: tarjetas de clima actual/prevision, mercado, galeria y estado del panel.
-- **Clima**: clima actual, prevision de 3 dias, buscar ciudad (geocoding) y guardar latitud/longitud.
+- **Clima**: clima actual, prevision de los 3 dias siguientes (sin incluir hoy), buscar ciudad (geocoding) y guardar latitud/longitud.
 - **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP), mercado actual y confirmacion de actualizacion. La API gratuita limita peticiones: la web cachea 2 minutos y la placa espacia las descargas de historico.
 - **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
 - **Firmware OTA**: ver version, particion activa, slot siguiente y subir un `.bin`.

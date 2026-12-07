@@ -99,6 +99,13 @@ la grafica se redibuja con el fondo y la rejilla nuevos.
 - 64 puntos, referencia del precio inicial, eje de precio y volumen aproximado.
 - 30D y 1A piden `interval=daily`; 24H y 7D usan la granularidad automatica.
 
+### Clima
+
+- La previsión muestra los **3 días siguientes**, sin incluir el día actual.
+- Ciudad por defecto: **San Salvador**.
+- La barra superior no lleva engranaje: Ajustes está en el dock.
+- El botón superior derecho muestra el tema actual y alterna oscuro/claro.
+
 ### WiFi
 
 - Teclado tactil a pantalla completa y configuracion tambien desde la web.
