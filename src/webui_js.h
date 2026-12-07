@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const setMsg = (id,txt,ok) => { const e=$(id); if(!e) return; e.textContent=txt; e.className='msg '+(ok?'ok':'err'); };
 let cfg = {};
 let statusBusy = false, filesBusy = false, uploadBusy = false, fwBusy = false;
+let brTimer = 0, brValue = 100;
 const POPULAR_COINS = [
   {id:'bitcoin',sym:'BTC',name:'Bitcoin'}, {id:'ethereum',sym:'ETH',name:'Ethereum'},
   {id:'solana',sym:'SOL',name:'Solana'}, {id:'binancecoin',sym:'BNB',name:'BNB'},
@@ -311,6 +312,12 @@ async function loadStatus(){
     $('stPsram').textContent=((s.psram||0)/1024).toFixed(0)+' KB';
     const store=((s.storage.used||0)/1048576).toFixed(1)+' / '+((s.storage.total||0)/1048576).toFixed(1)+' MB';
     $('stStore').textContent=store; $('stImgs').textContent=s.images||0; $('stUp').textContent=s.uptime||'--';
+    const bEl=$('brightness');
+    if(bEl && !bEl.matches(':active')){
+      const bv=s.brightness!=null?s.brightness:100;
+      bEl.value=bv;
+      const bl=$('brightnessVal'); if(bl) bl.textContent=bv+'%';
+    }
     $('bIp').textContent=ip; $('bWifi').innerHTML='<span class="dot"></span> WiFi: '+(s.wifi&&s.wifi.connected?'OK':'AP');
     $('bWifi').className='pill '+(s.wifi&&s.wifi.connected?'on':'');
     $('bWx').textContent='Clima: '+(s.weather?'OK':(s.weather_error?'error':'--')); $('bWx').className='pill '+(s.weather?'on':'');
@@ -345,6 +352,21 @@ function fmtSize(b){
   if(b>=1048576) return (b/1048576).toFixed(1)+' MB';
   if(b>=1024) return (b/1024).toFixed(0)+' KB';
   return b+' B';
+}
+function setBrightness(v, save){
+  v = parseInt(v, 10); if (isNaN(v)) return;
+  brValue = v;
+  const lab = $('brightnessVal'); if (lab) lab.textContent = v + '%';
+  if (save) {
+    if (brTimer) { clearTimeout(brTimer); brTimer = 0; }
+    fetch('/api/brightness?v=' + v + '&save=1').catch(()=>{});
+    return;
+  }
+  if (brTimer) return;
+  brTimer = setTimeout(() => {
+    brTimer = 0;
+    fetch('/api/brightness?v=' + brValue).catch(()=>{});
+  }, 120);
 }
 function filePicked(input, infoId){
   const el=$(infoId); if(!el) return;
@@ -392,6 +414,9 @@ async function loadConfig(){
     cfg=c;
     $('cCity').value=c.city||''; $('cLat').value=c.lat; $('cLon').value=c.lon; $('cMin').value=c.weatherMin;
     $('xCur').value=c.currency||'eur'; $('xSec').value=c.cryptoSec;
+    const bv=c.brightness!=null?c.brightness:100;
+    const bEl=$('brightness'); if(bEl) bEl.value=bv;
+    const bl=$('brightnessVal'); if(bl) bl.textContent=bv+'%';
     coinSel = String(c.coins||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,5);
     renderCoinPicker();
     $('screenRot').value=String(c.screenSec!=null?c.screenSec:30);

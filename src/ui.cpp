@@ -11,6 +11,7 @@
 #include "net_crypto.h"
 #include "images.h"
 #include "util.h"
+#include "display.h"
 
 /* ---------------- colours ---------------- */
 static bool     s_lightTheme = false;
@@ -72,6 +73,8 @@ static lv_obj_t* settingsVersion = nullptr;
 static lv_obj_t* settingsScreen = nullptr;
 static lv_obj_t* settingsSlide = nullptr;
 static lv_obj_t* settingsTheme = nullptr;
+static lv_obj_t* settingsBrightness = nullptr;
+static lv_obj_t* settingsBrightVal = nullptr;
 static int       s_curTab = 0;
 static bool      s_autoViewer = false;
 static int       s_nextImage = 0;
@@ -752,6 +755,18 @@ static void cbCycleSlide(lv_event_t*) {
 }
 
 static void cbTheme(lv_event_t* e);
+static void cbBrightness(lv_event_t* e) {
+  if (!settingsBrightness) return;
+  int v = lv_slider_get_value(settingsBrightness);
+  displaySetBrightness((uint8_t)v);
+  if (settingsBrightVal) lv_label_set_text_fmt(settingsBrightVal, "%d%%", v);
+  if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    configLock();
+    g_cfg.brightness = (uint8_t)v;
+    configUnlock();
+    configSave();
+  }
+}
 
 static void buildSettingsPage(lv_obj_t* page) {
   styleTab(page);
@@ -762,22 +777,42 @@ static void buildSettingsPage(lv_obj_t* page) {
   settingsWifi = mkLabel(wifi, "--", &lv_font_montserrat_14, C_MUTED, 12, 28, 290, 20);
   mkButton(wifi, "Configurar", 320, 16, 116, 34, cbWifiSettings, nullptr);
 
-  lv_obj_t* rot = mkPanel(page, 16, 116, 448, 100, C_PANEL, 14);
-  mkLabel(rot, "Rotacion", &lv_font_montserrat_16, C_TEXT, 12, 6, 200, 20);
-  mkLabel(rot, "Pantallas", &lv_font_montserrat_14, C_MUTED, 12, 32, 140, 20);
-  settingsScreen = mkButton(rot, "30 s", 300, 26, 130, 30, cbCycleScreen, nullptr);
-  mkLabel(rot, "Imagenes", &lv_font_montserrat_14, C_MUTED, 12, 64, 140, 20);
-  settingsSlide = mkButton(rot, "10 s", 300, 58, 130, 30, cbCycleSlide, nullptr);
+  lv_obj_t* rot = mkPanel(page, 16, 116, 448, 82, C_PANEL, 14);
+  mkLabel(rot, "Rotacion", &lv_font_montserrat_16, C_TEXT, 12, 4, 200, 20);
+  mkLabel(rot, "Pantallas", &lv_font_montserrat_14, C_MUTED, 12, 28, 140, 20);
+  settingsScreen = mkButton(rot, "30 s", 300, 22, 130, 30, cbCycleScreen, nullptr);
+  mkLabel(rot, "Imagenes", &lv_font_montserrat_14, C_MUTED, 12, 54, 140, 20);
+  settingsSlide = mkButton(rot, "10 s", 300, 48, 130, 30, cbCycleSlide, nullptr);
 
-  lv_obj_t* sys = mkPanel(page, 16, 224, 448, 70, C_PANEL, 14);
+  lv_obj_t* sys = mkPanel(page, 16, 206, 448, 60, C_PANEL, 14);
   mkLabel(sys, "Sistema", &lv_font_montserrat_16, C_TEXT, 12, 4, 200, 20);
   settingsIp = mkLabel(sys, "IP --", &lv_font_montserrat_14, C_MUTED, 12, 24, 424, 18);
-  settingsVersion = mkLabel(sys, "Firmware --", &lv_font_montserrat_12, C_MUTED, 12, 44, 424, 18);
+  settingsVersion = mkLabel(sys, "Firmware --", &lv_font_montserrat_12, C_MUTED, 12, 42, 424, 18);
 
-  lv_obj_t* act = mkPanel(page, 16, 302, 448, 66, C_PANEL, 14);
+  lv_obj_t* act = mkPanel(page, 16, 274, 448, 96, C_PANEL, 14);
   mkLabel(act, "Interfaz", &lv_font_montserrat_16, C_TEXT, 12, 4, 200, 20);
-  settingsTheme = mkButton(act, "Tema: Oscuro", 12, 28, 200, 30, cbTheme, nullptr);
-  mkButton(act, "Reiniciar", 236, 28, 200, 30, cbReboot, nullptr);
+  settingsTheme = mkButton(act, "Tema: Oscuro", 12, 26, 200, 30, cbTheme, nullptr);
+  mkButton(act, "Reiniciar", 236, 26, 200, 30, cbReboot, nullptr);
+
+  mkLabel(act, "Brillo", &lv_font_montserrat_14, C_TEXT, 12, 68, 60, 20);
+  settingsBrightVal = mkLabel(act, "100%", &lv_font_montserrat_12, C_MUTED, 386, 68, 50, 20, LV_TEXT_ALIGN_RIGHT);
+  settingsBrightness = lv_slider_create(act);
+  lv_obj_set_pos(settingsBrightness, 78, 68);
+  lv_obj_set_size(settingsBrightness, 300, 20);
+  lv_slider_set_range(settingsBrightness, 5, 100);
+  lv_obj_set_style_bg_color(settingsBrightness, lv_color_hex(C_PANEL2), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(settingsBrightness, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_radius(settingsBrightness, 99, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(settingsBrightness, lv_color_hex(C_ACCENT), LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(settingsBrightness, lv_color_hex(C_ACCENT), LV_PART_KNOB);
+  lv_obj_set_style_border_width(settingsBrightness, 0, LV_PART_KNOB);
+  configLock();
+  uint8_t initialBr = g_cfg.brightness;
+  configUnlock();
+  lv_slider_set_value(settingsBrightness, initialBr, LV_ANIM_OFF);
+  lv_label_set_text_fmt(settingsBrightVal, "%d%%", initialBr);
+  lv_obj_add_event_cb(settingsBrightness, cbBrightness, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_event_cb(settingsBrightness, cbBrightness, LV_EVENT_RELEASED, nullptr);
 }
 
 /* ---------------- bottom dock ---------------- */
@@ -837,9 +872,11 @@ static void updateSettings() {
   lv_label_set_text_fmt(settingsIp, "IP %s  -  AP %s", ip.c_str(), wifiApSsid().c_str());
   lv_label_set_text(settingsVersion, "Firmware v" MP_VERSION "  -  480x480");
   uint16_t ss, sl;
+  uint8_t br;
   configLock();
   ss = g_cfg.screenSec;
   sl = g_cfg.slideSec;
+  br = g_cfg.brightness;
   configUnlock();
   if (settingsScreen) {
     lv_obj_t* l = lv_obj_get_child(settingsScreen, 0);
@@ -852,6 +889,10 @@ static void updateSettings() {
   if (settingsTheme) {
     lv_obj_t* l = lv_obj_get_child(settingsTheme, 0);
     if (l) lv_label_set_text(l, s_lightTheme ? "Tema: Claro" : "Tema: Oscuro");
+  }
+  if (settingsBrightness && !lv_slider_is_dragged(settingsBrightness)) {
+    lv_slider_set_value(settingsBrightness, br, LV_ANIM_OFF);
+    if (settingsBrightVal) lv_label_set_text_fmt(settingsBrightVal, "%d%%", br);
   }
 }
 
