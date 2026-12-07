@@ -117,7 +117,7 @@ static void handleGeocode() {
 }
 
 static void handleStatus() {
-  DynamicJsonDocument doc(3072);
+  DynamicJsonDocument doc(6144);
   doc["version"] = MP_VERSION;
   doc["uptime"] = mpUptime();
   doc["frame_count"] = displayFrameCount();
@@ -156,12 +156,30 @@ static void handleStatus() {
   doc["weather_error"] = g_weather.error;
   {
     JsonObject wd = doc.createNestedObject("weather_now");
+    JsonArray days = doc.createNestedArray("weather_days");
     weatherLock();
     wd["city"] = g_weather.city;
     wd["temp"] = g_weather.temp;
+    wd["feels"] = g_weather.feels;
     wd["desc"] = weatherDesc(g_weather.code);
+    wd["code"] = g_weather.code;
+    wd["is_day"] = g_weather.isDay;
     wd["humidity"] = g_weather.humidity;
     wd["wind"] = g_weather.wind;
+    uint32_t upd = (uint32_t)g_weather.epoch;
+    if (!upd) {
+      time_t now = time(nullptr);
+      if (now > 1600000000) upd = (uint32_t)now;
+    }
+    wd["updated"] = upd;
+    for (int i = 0; i < g_weather.dayCount && i < 3; i++) {
+      JsonObject d = days.createNestedObject();
+      d["date"] = g_weather.days[i].date;
+      d["code"] = g_weather.days[i].code;
+      d["desc"] = weatherDesc(g_weather.days[i].code);
+      d["tmax"] = g_weather.days[i].tmax;
+      d["tmin"] = g_weather.days[i].tmin;
+    }
     weatherUnlock();
   }
   doc["crypto"] = g_cryptoValid;
@@ -264,6 +282,30 @@ static void handleHistory() {
   String out;
   serializeJson(doc, out);
   sendJson(200, out);
+}
+
+static const char* imageMime(const String& name) {
+  String n = name;
+  n.toLowerCase();
+  if (n.endsWith(".png")) return "image/png";
+  if (n.endsWith(".gif")) return "image/gif";
+  if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+  return "application/octet-stream";
+}
+
+static void handleImageFile() {
+  String name = server.arg("name");
+  int n = imagesCount();
+  for (int i = 0; i < n; i++) {
+    if (imagesGet(i).name != name) continue;
+    File f = LittleFS.open(String(IMG_DIR) + "/" + name, "r");
+    if (!f) { server.send(404, "text/plain", "Sin imagen"); return; }
+    server.sendHeader("Cache-Control", "public, max-age=60");
+    server.streamFile(f, imageMime(name));
+    f.close();
+    return;
+  }
+  server.send(404, "text/plain", "Sin imagen");
 }
 
 static void handleFiles() {
@@ -611,6 +653,7 @@ void webuiBegin() {
   server.on("/api/firmware", HTTP_GET, handleFirmwareStatus);
   server.on("/firmware", HTTP_POST, handleFirmwareDone, handleFirmwareUpload);
   server.on("/api/files", HTTP_GET, handleFiles);
+  server.on("/api/image", HTTP_GET, handleImageFile);
   server.on("/upload", HTTP_POST, handleUploadDone, handleUpload);
   server.on("/delete", HTTP_POST, handleDelete);
   server.on("/api/delete", HTTP_POST, handleDelete);

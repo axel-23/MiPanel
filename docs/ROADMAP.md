@@ -45,12 +45,14 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ### Web
 
-- [x] Panel Aurora con navegacion, dashboard inicial, tema persistente y responsive.
+- [x] Panel Aurora con navegacion, tema persistente y responsive.
+- [x] Dashboard con tarjetas de clima, mercado, galeria y sistema.
+- [x] Pagina Clima con clima actual, sensacion, humedad, viento y prevision de 3 dias.
 - [x] Configuracion de clima, cripto, WiFi y rotaciones.
 - [x] Mercado cripto actual y confirmacion real de actualizacion.
 - [x] Grafica historica con selector de moneda/rango, ejes, referencia, precio actual y volumen.
 - [x] Cache de grafica por moneda/rango durante 2 minutos.
-- [x] Subida/borrado de imagenes y captura de pantalla.
+- [x] Subida/borrado de imagenes, miniaturas (`/api/image`) y captura de pantalla.
 - [x] Estado del sistema, OTA y guia de recuperacion USB.
 
 ### Documentacion
@@ -76,9 +78,6 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ### Prioridad alta
 
-- [ ] **Dashboard web completo**: tarjetas reales de clima, mercado, galeria y sistema.
-      Ahora hay hero, tabla de estado y accesos rapidos.
-- [ ] **Clima en la web**: mostrar clima actual y prevision, no solo el formulario.
 - [ ] **QA visual completa**:
       - Las 4 paginas de la pantalla a 480x480.
       - Lista de 5 monedas con scroll.
@@ -124,7 +123,6 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-1. Dashboard web + clima actual/prevision.
-2. QA visual de pantalla y web.
-3. Decidir tema claro de la pantalla.
-4. Cerrar version, merge y tag.
+1. QA visual de pantalla y web.
+2. Decidir tema claro de la pantalla.
+3. Cerrar version, merge y tag.

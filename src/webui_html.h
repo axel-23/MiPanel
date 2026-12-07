@@ -66,6 +66,33 @@ h1{margin:3px 0 0;font-size:26px;letter-spacing:-.04em}
 .quick{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(148,163,184,.035);color:var(--muted);font-size:10.5px;text-align:left}
 .quick:hover{border-color:var(--line2);color:var(--text)}
 .quick .ic{color:var(--accent)}
+.dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.dash-card{margin-bottom:0;min-width:0}
+.wx-now{display:flex;align-items:center;gap:14px}
+.wx-temp{font-size:46px;font-weight:800;line-height:1;letter-spacing:-.06em;font-variant-numeric:tabular-nums}
+.wx-desc{font-size:14px;font-weight:700}
+.wx-sub{color:var(--muted);font-size:10.5px;line-height:1.5;margin-top:3px}
+.wx-forecast{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.wx-day{padding:9px 8px;border-radius:12px;border:1px solid var(--line);background:rgba(148,163,184,.035);text-align:center;min-width:0}
+.wx-day .d{color:var(--muted);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wx-day .i{font-size:22px;line-height:1.5}
+.wx-day b{display:block;font-size:11.5px;font-variant-numeric:tabular-nums}
+.wx-day small{display:block;color:var(--muted);font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash-list{display:flex;flex-direction:column;gap:7px}
+.dash-row{display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:10px;border:1px solid var(--line);background:rgba(148,163,184,.035)}
+.dash-row .sym{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(34,211,238,.10);color:var(--accent);font-size:10px;font-weight:800;flex:0 0 auto}
+.dash-row .nm{flex:1;min-width:0}.dash-row .nm b{display:block;font-size:11.5px}.dash-row .nm span{display:block;color:var(--muted);font-size:9.5px}
+.dash-row .price{text-align:right;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.dash-row .chg{width:62px;text-align:right;font-size:10.5px;font-weight:700}
+.gallery-preview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-height:98px}
+.thumb{position:relative;display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:rgba(148,163,184,.06)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb span{position:absolute;left:0;right:0;bottom:0;padding:4px 5px;font-size:8.5px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gallery-empty{grid-column:1/-1;display:grid;place-items:center;min-height:98px;color:var(--muted);font-size:11px;border:1px dashed var(--line);border-radius:10px}
+.sys-mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sys-mini div{padding:8px 9px;border-radius:10px;border:1px solid var(--line);background:rgba(148,163,184,.035);min-width:0}
+.sys-mini span{display:block;color:var(--muted);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.sys-mini b{display:block;font-size:11.5px;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .two-col{display:grid;grid-template-columns:1.1fr .9fr;gap:14px;align-items:start}
 .field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:110px}
 label{color:var(--muted);font-size:10.5px;font-weight:600}
@@ -118,6 +145,7 @@ select{padding-right:26px}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;background:rgba(148,163,184,.1);padding:1px 5px;border-radius:5px}
 .mini{font-size:9.5px;color:var(--muted)}
 @media(max-width:1000px){.hero{flex-direction:column}.quick-grid{grid-template-columns:repeat(2,1fr)}.fw-grid,.two-col{grid-template-columns:1fr}}
+@media(max-width:760px){.dash-grid{grid-template-columns:1fr}}
 @media(max-width:900px){.app{grid-template-columns:1fr}.sidebar{position:static;height:auto;padding:13px 16px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;align-items:center;gap:12px;overflow-x:auto}.brand{flex:0 0 auto}.nav{flex-direction:row;flex:1;gap:2px;overflow-x:auto;padding-bottom:2px}.nav-item{width:auto;padding:8px 8px;gap:6px;font-size:11.5px;white-space:nowrap}.nav-item.active{box-shadow:inset 0 -2px 0 var(--accent)}.sidebar-foot{display:none}.main{padding:18px 16px 34px}.topbar{flex-direction:column;align-items:flex-start}.top-actions{width:100%;justify-content:flex-start}}
 @media(max-width:640px){.top-actions .pill{display:none}.quick-grid,.status{grid-template-columns:1fr}.row{flex-direction:column;align-items:stretch}.row .btn{width:100%}.hero h2{font-size:26px}.nav-item span{display:none}.nav-item{padding:9px}}
 </style>
@@ -172,23 +200,54 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
       </div>
       <div class="hero-online"><span class="pill on"><span class="dot"></span> En linea</span><small id="heroIp">--</small></div>
     </div>
-    <section class="card">
-      <div class="card-head"><div><span class="tag">ESP32-S3</span><h2>Estado del panel</h2></div><span class="badge ok">Conectado</span></div>
-      <div class="status">
-        <b>IP</b><span id="stIp">--</span>
-        <b>AP</b><span id="stAp">--</span>
-        <b>WiFi</b><span id="stWifi">--</span>
-        <b>Heap</b><span id="stHeap">--</span>
-        <b>PSRAM</b><span id="stPsram">--</span>
-        <b>Almacenamiento</b><span id="stStore">--</span>
-        <b>Imagenes</b><span id="stImgs">--</span>
-        <b>Uptime</b><span id="stUp">--</span>
-      </div>
-      <div class="row" style="margin-top:14px">
-        <button class="btn" onclick="loadStatus()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar</button>
-        <button class="btn" onclick="shot()"><svg class="ic"><use href="#i-camera"></use></svg> Captura del panel</button>
-      </div>
-    </section>
+    <div class="dash-grid">
+      <section class="card dash-card">
+        <div class="card-head"><div><span class="tag">Open-Meteo</span><h2 id="dwCity">Clima</h2></div><span class="badge" id="dwBadge">--</span></div>
+        <div class="wx-now">
+          <div class="wx-temp" id="dwTemp">--</div>
+          <div><div class="wx-desc" id="dwDesc">Esperando datos</div><div class="wx-sub" id="dwMeta">--</div></div>
+        </div>
+        <div class="wx-forecast" id="dwForecast"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" data-goto="clima"><svg class="ic"><use href="#i-cloud"></use></svg> Ver clima</button>
+        </div>
+      </section>
+
+      <section class="card dash-card">
+        <div class="card-head"><div><span class="tag">CoinGecko</span><h2>Mercado</h2></div><span class="badge" id="dwCoinBadge">--</span></div>
+        <div class="dash-list" id="dwCoins"><div class="muted">Sin datos de mercado.</div></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" data-goto="cripto"><svg class="ic"><use href="#i-coin"></use></svg> Ver cripto</button>
+        </div>
+      </section>
+
+      <section class="card dash-card">
+        <div class="card-head"><div><span class="tag">LittleFS</span><h2>Galeria</h2></div><span class="badge" id="dwImgCount">0</span></div>
+        <div class="gallery-preview" id="dwGallery"><div class="gallery-empty">Sin imagenes</div></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" data-goto="imagenes"><svg class="ic"><use href="#i-image"></use></svg> Ver galeria</button>
+          <button class="btn" onclick="shot()"><svg class="ic"><use href="#i-camera"></use></svg> Captura</button>
+        </div>
+      </section>
+
+      <section class="card dash-card">
+        <div class="card-head"><div><span class="tag">ESP32-S3</span><h2>Sistema</h2></div><span class="badge ok" id="dwSysBadge">En linea</span></div>
+        <div class="sys-mini">
+          <div><span>WiFi</span><b id="stWifi">--</b></div>
+          <div><span>IP</span><b id="stIp">--</b></div>
+          <div><span>AP</span><b id="stAp">--</b></div>
+          <div><span>Heap</span><b id="stHeap">--</b></div>
+          <div><span>PSRAM</span><b id="stPsram">--</b></div>
+          <div><span>Almacenamiento</span><b id="stStore">--</b></div>
+          <div><span>Imagenes</span><b id="stImgs">--</b></div>
+          <div><span>Uptime</span><b id="stUp">--</b></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" onclick="loadStatus()"><svg class="ic"><use href="#i-refresh"></use></svg> Actualizar</button>
+        </div>
+      </section>
+    </div>
+
     <section class="card">
       <div class="card-head"><div><span class="tag">Accesos</span><h2>Ir a</h2></div></div>
       <div class="quick-grid">
@@ -202,6 +261,15 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   </section>
 
   <section class="page" id="page-clima">
+    <section class="card">
+      <div class="card-head"><div><span class="tag">Ahora</span><h2 id="wxNowCity">Clima</h2></div><span class="badge" id="wxNowBadge">--</span></div>
+      <div class="wx-now">
+        <div class="wx-temp" id="wxNowTemp">--</div>
+        <div><div class="wx-desc" id="wxNowDesc">Esperando datos</div><div class="wx-sub" id="wxNowMeta">--</div></div>
+      </div>
+      <div class="wx-forecast" id="wxNowForecast"></div>
+      <div class="hint" id="wxNowUpdated">--</div>
+    </section>
     <section class="card">
       <div class="card-head"><div><span class="tag">Open-Meteo</span><h2>Clima y prevision</h2></div><span class="badge ok">Sin API key</span></div>
       <label>Ciudad</label><input id="cCity" placeholder="Madrid">
@@ -379,6 +447,7 @@ function showPage(page){
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
   const m=pageMeta[page]||pageMeta.dashboard; $('pageEyebrow').textContent=m[0]; $('pageTitle').textContent=m[1];
   if(page==='firmware') loadFirmware();
+  if(page==='dashboard') loadFiles();
   if(page==='cripto'){
     initChartCoins();
     if(chartData && Date.now()-chartDataAt<120000) renderChart(chartData);
@@ -566,6 +635,79 @@ function renderChart(d){
   $('chartBadge').textContent=CHART_LABELS[chartRange];
 }
 
+function escHtml(s){
+  return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function wxIcon(code,day){
+  const c=Number(code)||0;
+  if(c===0) return day?'☀️':'🌙';
+  if(c===1||c===2) return '🌤️';
+  if(c===3) return '☁️';
+  if(c===45||c===48) return '🌫️';
+  if(c===51||c===53||c===55) return '🌦️';
+  if(c===61||c===63||c===65) return '🌧️';
+  if(c===71||c===73||c===75||c===77) return '🌨️';
+  if(c===80||c===81||c===82) return '🌦️';
+  if(c===85||c===86) return '🌨️';
+  if(c===95||c===96||c===99) return '⛈️';
+  return '🌡️';
+}
+function wxDayLabel(date){
+  if(!date) return '--';
+  const d=new Date(date+'T12:00:00');
+  if(isNaN(d.getTime())) return date;
+  return d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric'});
+}
+function fmtWxTime(sec){
+  if(!sec) return '--';
+  return new Date(sec*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+}
+function wxForecastHtml(days){
+  if(!days||!days.length) return '<div class="muted" style="grid-column:1/-1;padding:10px 0">Sin prevision.</div>';
+  return days.slice(0,3).map(d=>`<div class="wx-day"><div class="d">${escHtml(wxDayLabel(d.date))}</div><div class="i">${wxIcon(d.code,true)}</div><b>${Math.round(d.tmax)}° / ${Math.round(d.tmin)}°</b><small>${escHtml(d.desc||'')}</small></div>`).join('');
+}
+function renderWeatherCards(s){
+  const w=s.weather_now;
+  const has=!!w;
+  const city=has?(w.city||'Clima'):'Clima';
+  const temp=has&&w.temp!=null?Math.round(w.temp)+'°':'--';
+  const desc=has?(w.desc||'--'):'Sin datos';
+  const feels=(has&&w.feels!=null)?Math.round(w.feels):'--';
+  const hum=(has&&w.humidity!=null)?w.humidity:'--';
+  const wind=(has&&w.wind!=null)?Math.round(w.wind):'--';
+  const meta=has?`Sensacion ${feels}° · Humedad ${hum}% · Viento ${wind} km/h`:'--';
+  const days=s.weather_days||[];
+  const updated=has&&w.updated?'Actualizado '+fmtWxTime(w.updated):'Sin actualizacion';
+  const badge=s.weather?'Actualizado':(s.weather_error?'Error':'--');
+  const badgeCls='badge '+(s.weather?'ok':(s.weather_error?'warn':''));
+  $('dwCity').textContent=city; $('dwTemp').textContent=temp; $('dwDesc').textContent=desc;
+  $('dwMeta').textContent=meta; $('dwForecast').innerHTML=wxForecastHtml(days);
+  $('dwBadge').textContent=badge; $('dwBadge').className=badgeCls;
+  $('wxNowCity').textContent=city; $('wxNowTemp').textContent=temp; $('wxNowDesc').textContent=desc;
+  $('wxNowMeta').textContent=meta; $('wxNowForecast').innerHTML=wxForecastHtml(days);
+  $('wxNowBadge').textContent=badge; $('wxNowBadge').className=badgeCls;
+  $('wxNowUpdated').textContent=updated;
+}
+function renderCoinCard(s){
+  const list=s.coins_now||[], cur=(cfg.currency||'usd').toUpperCase();
+  const badge=$('dwCoinBadge');
+  badge.textContent=s.crypto_error?'Reintentando':(s.crypto?'En vivo':'--');
+  badge.className='badge '+(s.crypto_error?'warn':(s.crypto?'ok':''));
+  $('dwCoins').innerHTML=list.length?list.map(c=>{
+    const ch=Number(c.change||0);
+    return `<div class="dash-row"><span class="sym">${escHtml(c.symbol||'?')}</span><span class="nm"><b>${escHtml(c.symbol||'')}</b><span>${cur}</span></span><span class="price">${cur} ${fmtPrice(c.price||0)}</span><span class="chg ${ch>=0?'ok':'err'}">${ch>=0?'+':''}${ch.toFixed(2)}%</span></div>`;
+  }).join(''):'<div class="muted">Sin datos de mercado.</div>';
+}
+function renderDashboardImages(files){
+  const list=files||[];
+  $('dwImgCount').textContent=list.length+' imagenes';
+  if(!list.length){ $('dwGallery').innerHTML='<div class="gallery-empty">Sin imagenes</div>'; return; }
+  $('dwGallery').innerHTML=list.slice(0,3).map(f=>{
+    const u='/api/image?name='+encodeURIComponent(f.name);
+    return `<a class="thumb" href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${escHtml(f.name)}"><span>${escHtml(f.name)}</span></a>`;
+  }).join('');
+}
+
 async function loadStatus(){
   try{
     const s=await api('/api/status');
@@ -597,6 +739,11 @@ async function loadStatus(){
     const c=s.coins_now&&s.coins_now.length?s.coins_now[0]:null; $('heroBtc').textContent=c?Math.round(c.price).toLocaleString('es-ES'):'--';
     $('heroImgs').textContent=s.images||0; $('heroIp').textContent=ip;
     $('stIp2').textContent=ip; $('stAp2').textContent=s.ap||'--'; $('stWeb').textContent='http://'+ip; $('stVer').textContent=s.version||'--';
+    const online=s.wifi&&s.wifi.connected;
+    $('dwSysBadge').textContent=online?'En linea':'AP';
+    $('dwSysBadge').className='badge '+(online?'ok':'warn');
+    renderWeatherCards(s);
+    renderCoinCard(s);
   }catch(e){ console.log(e); }
 }
 async function loadConfig(){
@@ -617,7 +764,7 @@ async function postConfig(){
   const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error');
 }
-async function saveWeather(){ try{ await postConfig(); setMsg('cMsg','Clima guardado. Actualizando...',true); loadStatus(); }catch(e){ setMsg('cMsg',String(e),false); } }
+async function saveWeather(){ try{ await postConfig(); setMsg('cMsg','Clima guardado. Actualizando...',true); loadStatus(); setTimeout(loadStatus,3500); }catch(e){ setMsg('cMsg',String(e),false); } }
 async function saveCrypto(){
   try{
     await postConfig();
@@ -645,6 +792,7 @@ function shot(){ window.open('/screenshot.bmp?_='+Date.now(),'_blank'); }
 async function openWifiScreen(){ setMsg('wMsg','Abriendo teclado en el panel...',true); try{ await fetch('/api/wifiscreen'); setMsg('wMsg','Teclado abierto en el panel.',true); }catch(e){ setMsg('wMsg',String(e),false); } }
 async function loadFiles(){
   try{ const j=await api('/api/files'); const box=$('fileList'); box.innerHTML='';
+    renderDashboardImages(j.files);
     if(!j.files.length){ box.innerHTML='<div class="muted" style="padding:10px 0">Sin imagenes.</div>'; return; }
     for(const f of j.files){ const d=document.createElement('div'); d.className='file'; const s=document.createElement('span'); s.textContent=f.name+'  ('+(f.size/1024).toFixed(1)+' KB)';
       const v=document.createElement('button'); v.className='btn'; v.textContent='Ver'; v.onclick=()=>showFile(f.name);
@@ -687,8 +835,13 @@ $('chartRanges').addEventListener('click',e=>{
 $('chartCoin').addEventListener('change',()=>loadChart(false));
 $('chartEmpty').addEventListener('click',()=>{ if($('chartEmpty').dataset.retry==='1') loadChart(false); });
 window.addEventListener('resize',()=>{ if(chartData) renderChart(chartData); });
-loadConfig(); loadStatus(); loadFiles(); loadFirmware();
-setInterval(loadStatus,5000);
+async function boot(){
+  await loadConfig();
+  await loadStatus();
+  await loadFiles();
+  setInterval(loadStatus,5000);
+}
+boot();
 </script>
 </body>
 </html>)HTML";

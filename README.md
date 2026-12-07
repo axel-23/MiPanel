@@ -105,8 +105,8 @@ La placa mantiene el AP de configuracion y se conecta automaticamente a la red g
 
 Diseno **Aurora** con sidebar en escritorio, navegacion superior en pantallas estrechas y tema claro/oscuro.
 
-- **Dashboard**: resumen de clima, BTC, imagenes y estado del panel.
-- **Clima**: buscar ciudad (geocoding) y guardar latitud/longitud.
+- **Dashboard**: tarjetas de clima actual/prevision, mercado, galeria y estado del panel.
+- **Clima**: clima actual, prevision de 3 dias, buscar ciudad (geocoding) y guardar latitud/longitud.
 - **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP), mercado actual y confirmacion de actualizacion. La API gratuita limita peticiones: la web cachea 2 minutos y la placa espacia las descargas de historico.
 - **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
 - **Firmware OTA**: ver version, particion activa, slot siguiente y subir un `.bin`.
@@ -149,6 +149,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET/POST | `/api/config` | leer/guardar configuracion |
 | GET | `/api/geocode?city=...` | buscar coordenadas |
 | GET | `/api/files` | listar imagenes |
+| GET | `/api/image?name=...` | ver una imagen o GIF de LittleFS |
 | POST | `/upload` | subir imagen (multipart, campo `file`) |
 | POST | `/api/delete?name=...` | borrar imagen |
 | GET | `/api/show?name=...` | abrir imagen en el visor |

@@ -28,6 +28,10 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - El cuerpo `chunked` se descarga a un buffer en PSRAM y se parsea alli, evitando fragmentar el heap interno que necesita TLS.
 - Las peticiones de historico se espacian 8 s para respetar el limite de la API gratuita de CoinGecko.
 - La web cachea cada combinacion moneda/rango durante 2 minutos.
+- Dashboard web con tarjetas de clima, mercado, galeria y sistema.
+- Pagina Clima con clima actual y prevision de 3 dias, ademas del formulario.
+- Endpoint `/api/image` para miniaturas de la galeria en la web.
+- Carga inicial de la web secuencial para reducir picos de peticiones.
 
 ### Fixed
 
