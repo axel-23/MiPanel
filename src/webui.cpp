@@ -179,6 +179,16 @@ static void handleStatus() {
     doc["history_change"] = h.change;
   }
   {
+    CoinHistory wh;
+    cryptoWebHistoryGet(wh);
+    doc["web_history_valid"] = wh.valid;
+    doc["web_history_loading"] = wh.loading;
+    doc["web_history_error"] = wh.error;
+    doc["web_history_error_text"] = wh.errorText;
+    doc["web_history_count"] = wh.count;
+    doc["web_history_range"] = wh.range;
+  }
+  {
     JsonArray ca = doc.createNestedArray("coins_now");
     cryptoLock();
     for (int i = 0; i < g_coinCount; i++) {
@@ -188,6 +198,67 @@ static void handleStatus() {
       o["change"] = g_coins[i].change;
     }
     cryptoUnlock();
+  }
+  String out;
+  serializeJson(doc, out);
+  sendJson(200, out);
+}
+
+static void handleHistory() {
+  int range = server.hasArg("r") ? server.arg("r").toInt() : 0;
+  if (range < 0) range = 0;
+  if (range > 3) range = 3;
+
+  String id = server.arg("id");
+  id.trim();
+  configLock();
+  String currency = g_cfg.currency;
+  if (!id.length()) {
+    String coins = g_cfg.coins;
+    int comma = coins.indexOf(',');
+    if (comma >= 0) coins = coins.substring(0, comma);
+    id = coins;
+    id.trim();
+  }
+  configUnlock();
+
+  CoinHistory h;
+  cryptoWebHistoryGet(h);
+  bool fresh = h.fetchedAt && (millis() - h.fetchedAt < 120000);
+  bool match = h.valid && h.id == id && h.range == range && fresh;
+  bool loading = h.loading && h.id == id && h.range == range;
+  bool cooldown = h.error && h.fetchedAt && (millis() - h.fetchedAt < 15000);
+  bool requested = true;
+  if (!match && !loading && !cooldown) {
+    requested = cryptoWebHistoryRequest(id, range);
+    cryptoWebHistoryGet(h);
+  }
+
+  DynamicJsonDocument doc(16384);
+  doc["ok"] = true;
+  doc["id"] = id;
+  doc["range"] = range;
+  doc["currency"] = currency;
+  doc["valid"] = match;
+  doc["loading"] = h.loading;
+  doc["error"] = h.error || !requested;
+  doc["error_text"] = requested ? h.errorText : String("Sin WiFi");
+  doc["count"] = match ? h.count : 0;
+  doc["change"] = match ? h.change : 0;
+  doc["min"] = match ? h.min : 0;
+  doc["max"] = match ? h.max : 0;
+  doc["vol_max"] = match ? h.volMax : 0;
+  doc["first_ts"] = match ? h.firstTs : 0;
+  doc["last_ts"] = match ? h.lastTs : 0;
+  if (match && h.count > 1) {
+    doc["start"] = h.points[0];
+    doc["last"] = h.points[h.count - 1];
+    JsonArray pts = doc.createNestedArray("points");
+    JsonArray vols = doc.createNestedArray("volumes");
+    for (int i = 0; i < h.count; i++) {
+      pts.add(h.points[i]);
+      vols.add(h.volumes[i]);
+    }
   }
   String out;
   serializeJson(doc, out);
@@ -535,6 +606,7 @@ void webuiBegin() {
   server.on("/api/config", HTTP_POST, handleConfigPost);
   server.on("/api/geocode", HTTP_GET, handleGeocode);
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/history", HTTP_GET, handleHistory);
   server.on("/api/firmware", HTTP_GET, handleFirmwareStatus);
   server.on("/firmware", HTTP_POST, handleFirmwareDone, handleFirmwareUpload);
   server.on("/api/files", HTTP_GET, handleFiles);

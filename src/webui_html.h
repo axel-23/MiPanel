@@ -94,6 +94,17 @@ select{padding-right:26px}
 .coin-now-row .nm{flex:1;min-width:0}.coin-now-row .nm b{display:block;font-size:11.5px}.coin-now-row .nm span{display:block;color:var(--muted);font-size:9.5px}
 .coin-now-row .price{text-align:right;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .coin-now-row .chg{width:64px;text-align:right;font-size:10.5px;font-weight:700}
+.chart-tools{display:flex;align-items:center;gap:8px}
+.chart-tools select{height:30px;padding:0 9px;border-radius:9px;border:1px solid var(--line);background:rgba(148,163,184,.06);font-size:11px;max-width:150px}
+.chart-ranges{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.range-chip{height:28px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:rgba(148,163,184,.05);color:var(--muted);font-size:10.5px;font-weight:700}
+.range-chip.active{background:var(--accent);border-color:transparent;color:#04222a}
+.chart-wrap{position:relative;height:250px;margin-top:10px;border-radius:12px;overflow:hidden}
+.chart-wrap canvas{display:block;width:100%;height:100%}
+.chart-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:11.5px;text-align:center;padding:16px}
+.chart-empty.hide{display:none}
+.chart-foot{display:flex;justify-content:space-between;gap:10px;margin-top:7px;color:var(--muted);font-size:9.5px}
+@media(max-width:640px){.chart-wrap{height:220px}.chart-tools select{max-width:110px}}
 .file{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
 .file span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file button{height:28px;padding:0 8px;font-size:10px}
@@ -217,6 +228,20 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
     <section class="card">
       <div class="card-head"><div><span class="tag">CoinGecko</span><h2>Mercado actual</h2></div><span class="badge" id="coinLive">--</span></div>
       <div class="coin-now" id="cryptoNow"></div>
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <div><span class="tag">Historico</span><h2>Precio y volumen</h2></div>
+        <div class="chart-tools"><select id="chartCoin" aria-label="Moneda"></select><span class="badge" id="chartBadge">24H</span></div>
+      </div>
+      <div class="chart-ranges" id="chartRanges">
+        <button class="range-chip active" data-range="0">24H</button>
+        <button class="range-chip" data-range="1">7D</button>
+        <button class="range-chip" data-range="2">30D</button>
+        <button class="range-chip" data-range="3">1A</button>
+      </div>
+      <div class="chart-wrap"><canvas id="priceChart"></canvas><div class="chart-empty" id="chartEmpty">Cargando historico...</div></div>
+      <div class="chart-foot"><span id="chartStart">--</span><span id="chartVol">Volumen · CoinGecko</span><span id="chartEnd">--</span></div>
     </section>
   </section>
 
@@ -343,6 +368,9 @@ const $ = id => document.getElementById(id);
 const setMsg = (id,txt,ok) => { const e=$(id); if(!e) return; e.textContent=txt; e.className='msg '+(ok?'ok':'err'); };
 let cfg = {};
 let cryptoSavePending=false, cryptoSaveAt=0, cryptoSaveSeq=0, lastCryptoSeq=0;
+let chartRange=0, chartData=null, chartToken=0, chartDataAt=0;
+const chartCache={};
+const CHART_LABELS=['24H','7D','30D','1A'];
 function fmtPrice(v){ const d=v>=10000?0:2; return new Intl.NumberFormat('en-US',{maximumFractionDigits:d,minimumFractionDigits:d}).format(v); }
 async function api(url, opts){ const r=await fetch(url,opts); if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }
 const pageMeta={dashboard:['Panel de control','Dashboard'],clima:['Datos meteorologicos','Clima'],cripto:['Mercado en vivo','Cripto'],imagenes:['Contenido en flash','Imagenes'],firmware:['Mantenimiento','Firmware'],ajustes:['Configuracion','Ajustes']};
@@ -351,14 +379,192 @@ function showPage(page){
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+page));
   const m=pageMeta[page]||pageMeta.dashboard; $('pageEyebrow').textContent=m[0]; $('pageTitle').textContent=m[1];
   if(page==='firmware') loadFirmware();
+  if(page==='cripto'){
+    initChartCoins();
+    if(chartData && Date.now()-chartDataAt<120000) renderChart(chartData);
+    else loadChart(false);
+  }
 }
 document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.goto)));
 const root=document.documentElement;
 try{ const t=localStorage.getItem('mipanel-theme'); if(t) root.dataset.theme=t; }catch(e){}
 function syncTheme(){ const dark=root.dataset.theme!=='light'; const b=$('themeBtn'); if(b) b.innerHTML='<svg class="ic"><use href="#'+(dark?'i-sun':'i-moon')+'"></use></svg>'; }
-function toggleTheme(){ root.dataset.theme=root.dataset.theme==='light'?'dark':'light'; try{localStorage.setItem('mipanel-theme',root.dataset.theme);}catch(e){} syncTheme(); }
+function toggleTheme(){ root.dataset.theme=root.dataset.theme==='light'?'dark':'light'; try{localStorage.setItem('mipanel-theme',root.dataset.theme);}catch(e){} syncTheme(); if(chartData) renderChart(chartData); }
 $('themeBtn').addEventListener('click',toggleTheme); syncTheme();
+
+function fmtCompact(v){
+  const n=Math.abs(v);
+  if(n>=1e9) return (v/1e9).toFixed(2)+'B';
+  if(n>=1e6) return (v/1e6).toFixed(2)+'M';
+  if(n>=1e3) return (v/1e3).toFixed(2)+'K';
+  return v.toFixed(0);
+}
+function fmtChartMoney(v,cur){
+  const d=v>=1000?0:2;
+  try{ return new Intl.NumberFormat('en-US',{style:'currency',currency:cur,maximumFractionDigits:d,minimumFractionDigits:d}).format(v); }
+  catch(e){ return fmtPrice(v); }
+}
+function hexA(hex,a){
+  let h=String(hex||'#22c55e').replace('#','');
+  if(h.length===3) h=h.split('').map(x=>x+x).join('');
+  const n=parseInt(h,16);
+  return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';
+}
+function roundRect(ctx,x,y,w,h,r){
+  r=Math.min(r,w/2,h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath();
+}
+function chartIds(){ return (cfg.coins||'').split(',').map(s=>s.trim()).filter(Boolean); }
+function initChartCoins(){
+  const sel=$('chartCoin'); if(!sel) return;
+  const ids=chartIds(), prev=sel.value;
+  sel.innerHTML=ids.map(id=>'<option value="'+id+'">'+id.toUpperCase()+'</option>').join('');
+  if(ids.includes(prev)) sel.value=prev;
+  sel.style.display=ids.length>1?'':'none';
+}
+function showChartEmpty(txt,retry){
+  const e=$('chartEmpty'), cv=$('priceChart');
+  if(e){ e.textContent=txt; e.classList.remove('hide'); e.dataset.retry=retry?'1':''; e.style.cursor=retry?'pointer':'default'; }
+  if(cv) cv.style.visibility='hidden';
+}
+function chartErrorText(err){
+  if(!err) return 'Sin historico. Toca para reintentar.';
+  if(err==='HTTP -1') return 'Sin conexion con CoinGecko. Toca para reintentar.';
+  if(String(err).indexOf('429')>=0) return 'CoinGecko limito las peticiones. Toca para reintentar.';
+  return 'Sin historico ('+err+'). Toca para reintentar.';
+}
+function fmtChartTime(ts,range){
+  const d=new Date(ts*1000);
+  if(range===0) return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  return d.toLocaleDateString([], {day:'numeric',month:'short'});
+}
+async function loadChart(force){
+  const sel=$('chartCoin'), ids=chartIds();
+  const id=(sel&&sel.value)||ids[0]||'';
+  if(!id){ showChartEmpty('Configura una moneda en la seccion Cripto.'); return; }
+  const key=id+':'+chartRange;
+  if(!force && chartCache[key] && Date.now()-chartCache[key].at<120000){
+    chartData=chartCache[key].data; chartDataAt=chartCache[key].at; renderChart(chartData); return;
+  }
+  const token=++chartToken;
+  if(force) chartData=null;
+  showChartEmpty('Cargando historico...');
+  try{
+    const d=await api('/api/history?id='+encodeURIComponent(id)+'&r='+chartRange);
+    if(token!==chartToken) return;
+    if(d.valid && d.points && d.points.length>1){ chartCache[key]={data:d,at:Date.now()}; chartData=d; chartDataAt=Date.now(); renderChart(d); return; }
+    if(d.loading){ setTimeout(()=>{ if(token===chartToken) loadChart(false); },900); return; }
+    if(d.error){ showChartEmpty(chartErrorText(d.error_text),true); return; }
+    setTimeout(()=>{ if(token===chartToken) loadChart(false); },1200);
+  }catch(e){ if(token===chartToken) showChartEmpty('Error de red al cargar el historico. Toca para reintentar.',true); }
+}
+function renderChart(d){
+  const cv=$('priceChart'); if(!cv) return;
+  const wrap=cv.parentElement; const W=wrap.clientWidth, H=wrap.clientHeight;
+  if(!W||!H) return;
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  cv.style.width=W+'px'; cv.style.height=H+'px';
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+
+  const cs=getComputedStyle(root);
+  const green=cs.getPropertyValue('--green').trim()||'#34d399';
+  const red=cs.getPropertyValue('--red').trim()||'#fb7185';
+  const muted=cs.getPropertyValue('--muted').trim()||'#94a3b8';
+  const grid=cs.getPropertyValue('--line').trim()||'rgba(148,163,184,.14)';
+  const panel=cs.getPropertyValue('--panel2').trim()||'#101826';
+  const line=d.change>=0?green:red;
+
+  const pts=(d.points||[]).map(Number), vols=(d.volumes||[]).map(Number), n=pts.length;
+  if(n<2) return;
+  let lo=Number(d.min), hi=Number(d.max);
+  if(!isFinite(lo)||!isFinite(hi)||hi<=lo){ lo=Math.min(...pts); hi=Math.max(...pts); }
+  if(hi<=lo) hi=lo+1;
+  const pad=(hi-lo)*0.08; lo-=pad; hi+=pad;
+
+  const padL=6, padR=64, padT=14, padB=22;
+  const plotW=Math.max(40,W-padL-padR);
+  const volH=Math.max(24,Math.min(40,H*0.16));
+  const priceTop=padT, priceBottom=H-padB-volH-8;
+  const volTop=priceBottom+8, volBottom=H-padB;
+  const X=i=>padL+(i*(plotW)/(n-1));
+  const Y=v=>priceBottom-((v-lo)/(hi-lo))*(priceBottom-priceTop);
+  const last=Number(d.last!=null?d.last:pts[n-1]);
+
+  ctx.font='10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+  ctx.textBaseline='middle';
+  for(let k=0;k<=3;k++){
+    const v=lo+(hi-lo)*k/3, y=Y(v);
+    ctx.strokeStyle=grid; ctx.lineWidth=1; ctx.setLineDash([2,5]);
+    ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(padL+plotW,y); ctx.stroke();
+    if(k===0||k===3||Math.abs(y-Y(last))>20){
+      ctx.fillStyle=muted; ctx.textAlign='right'; ctx.fillText(fmtCompact(v),W-2,y);
+    }
+  }
+  ctx.setLineDash([]);
+
+  const vmax=Number(d.vol_max)||0;
+  if(vmax>0 && vols.length===n){
+    const bw=Math.max(1,plotW/n*0.55);
+    ctx.globalAlpha=0.32; ctx.fillStyle=muted;
+    for(let i=0;i<n;i++){
+      const vh=Math.max(1,vols[i]/vmax*volH);
+      const x=Math.max(padL,Math.min(padL+plotW-bw,X(i)-bw/2));
+      ctx.fillRect(x,volBottom-vh,bw,vh);
+    }
+    ctx.globalAlpha=1;
+  }
+
+  const x0=X(0), x1=X(n-1);
+  ctx.beginPath(); ctx.moveTo(x0,Y(pts[0]));
+  for(let i=1;i<n;i++) ctx.lineTo(X(i),Y(pts[i]));
+  ctx.lineTo(x1,priceBottom); ctx.lineTo(x0,priceBottom); ctx.closePath();
+  const grad=ctx.createLinearGradient(0,priceTop,0,priceBottom);
+  grad.addColorStop(0,hexA(line,.34)); grad.addColorStop(1,hexA(line,0));
+  ctx.fillStyle=grad; ctx.fill();
+
+  const sy=Y(pts[0]);
+  ctx.strokeStyle=muted; ctx.globalAlpha=.55; ctx.setLineDash([3,4]);
+  ctx.beginPath(); ctx.moveTo(padL,sy); ctx.lineTo(padL+plotW,sy); ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha=1;
+
+  ctx.beginPath(); ctx.moveTo(x0,Y(pts[0]));
+  for(let i=1;i<n;i++) ctx.lineTo(X(i),Y(pts[i]));
+  ctx.strokeStyle=line; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.lineCap='round'; ctx.stroke();
+
+  const st=fmtCompact(pts[0]), sw=ctx.measureText(st).width;
+  ctx.fillStyle=panel; ctx.globalAlpha=.92; ctx.fillRect(padL+2,sy-16,sw+8,13); ctx.globalAlpha=1;
+  ctx.fillStyle=muted; ctx.textAlign='left'; ctx.textBaseline='bottom'; ctx.fillText(st,padL+6,sy-5);
+
+  const ly=Y(last), label=fmtCompact(last);
+  ctx.font='700 10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+  const bw2=ctx.measureText(label).width+14, bh=19;
+  const bx=W-bw2-2, by=Math.max(1,Math.min(H-bh-1,ly-bh/2));
+  roundRect(ctx,bx,by,bw2,bh,6); ctx.fillStyle=line; ctx.fill();
+  ctx.fillStyle='#04222a'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(label,bx+bw2/2,by+bh/2+0.5);
+
+  ctx.font='10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+  ctx.fillStyle=muted; ctx.textBaseline='alphabetic';
+  const t0=Number(d.first_ts)||0, t1=Number(d.last_ts)||0;
+  if(t0&&t1){
+    for(let k=0;k<=2;k++){
+      const t=t0+(t1-t0)*k/2, x=padL+plotW*k/2;
+      ctx.textAlign=k===0?'left':(k===2?'right':'center');
+      ctx.fillText(fmtChartTime(t,chartRange),x,H-6);
+    }
+  }
+  cv.style.visibility='visible'; $('chartEmpty').classList.add('hide');
+  const cur=(d.currency||'usd').toUpperCase();
+  $('chartStart').textContent='Inicio '+fmtChartMoney(pts[0],cur);
+  $('chartEnd').textContent='Ahora '+fmtChartMoney(last,cur);
+  $('chartBadge').textContent=CHART_LABELS[chartRange];
+}
 
 async function loadStatus(){
   try{
@@ -402,6 +608,8 @@ async function loadConfig(){
     $('screenRot').value=String(c.screenSec!=null?c.screenSec:30);
     $('imgRot').value=String(c.slideSec!=null?c.slideSec:10);
     if(c.wifiSsid) $('wSsid').value=c.wifiSsid;
+    initChartCoins();
+    if(document.querySelector('.page.active')?.id==='page-cripto' && !chartData) loadChart(false);
   }catch(e){ console.log(e); }
 }
 async function postConfig(){
@@ -415,6 +623,7 @@ async function saveCrypto(){
     await postConfig();
     cryptoSavePending=true; cryptoSaveAt=Date.now(); cryptoSaveSeq=lastCryptoSeq;
     setMsg('xMsg','Guardado. Actualizando precios...',true);
+    initChartCoins(); loadChart(true);
     loadStatus(); setTimeout(loadStatus,2500); setTimeout(loadStatus,6000);
   }catch(e){ setMsg('xMsg',String(e),false); }
 }
@@ -469,6 +678,15 @@ function uploadFirmware(){
   const fd=new FormData(); fd.append('firmware',file,file.name); xhr.send(fd);
 }
 async function reboot(){ if(!confirm('Reiniciar el panel?')) return; await fetch('/api/reboot',{method:'POST'}); }
+$('chartRanges').addEventListener('click',e=>{
+  const b=e.target.closest('.range-chip'); if(!b) return;
+  chartRange=parseInt(b.dataset.range||'0',10);
+  document.querySelectorAll('.range-chip').forEach(x=>x.classList.toggle('active',x===b));
+  loadChart(false);
+});
+$('chartCoin').addEventListener('change',()=>loadChart(false));
+$('chartEmpty').addEventListener('click',()=>{ if($('chartEmpty').dataset.retry==='1') loadChart(false); });
+window.addEventListener('resize',()=>{ if(chartData) renderChart(chartData); });
 loadConfig(); loadStatus(); loadFiles(); loadFirmware();
 setInterval(loadStatus,5000);
 </script>

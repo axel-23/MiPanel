@@ -21,6 +21,10 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Corregido el historico: payload de ~30 KB requeria un pool mayor; se usa `getString()` y documento PSRAM de 64 KB.
 - Detalle de cripto al tocar una fila en listas de 2-5 monedas, con boton de volver.
 - Confirmacion real de actualizacion en la web mediante `crypto_seq` y tarjeta de mercado actual.
+- Grafica de cripto estilo CoinMarketCap: 64 puntos, relleno degradado, referencia inicial, precio actual, ejes y volumen.
+- La misma grafica en la web, con selector de moneda/rango y cache de 2 minutos; endpoint `/api/history`.
+- Historico web separado del historico de la pantalla para que ambos puedan usar rangos distintos sin cancelarse.
+- Reintento con espera de 30 s en la pantalla y 15 s en la web cuando CoinGecko limita las peticiones.
 
 ### Fixed
 

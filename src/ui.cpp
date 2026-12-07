@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESP.h>
+#include <esp_heap_caps.h>
 #include <ctime>
 #include "config.h"
 #include "app_config.h"
@@ -69,9 +70,12 @@ static lv_obj_t* coinSingleSym = nullptr;
 static lv_obj_t* coinSingleName = nullptr;
 static lv_obj_t* coinSinglePrice = nullptr;
 static lv_obj_t* coinSingleChange = nullptr;
-static lv_obj_t* coinChart = nullptr;
+static lv_obj_t* coinCanvas = nullptr;
 static lv_obj_t* coinChartMsg = nullptr;
-static lv_chart_series_t* coinSeries = nullptr;
+static lv_obj_t* coinAxisMax = nullptr;
+static lv_obj_t* coinAxisMid = nullptr;
+static lv_obj_t* coinAxisMin = nullptr;
+static lv_color_t* s_chartBuf = nullptr;
 static lv_obj_t* coinRangeBtn[4] = {nullptr};
 static lv_obj_t* coinStatMax = nullptr;
 static lv_obj_t* coinStatMin = nullptr;
@@ -80,6 +84,15 @@ static lv_obj_t* coinBackBtn = nullptr;
 static int s_detailIndex = -1;
 static int s_histRange = 0;
 static uint32_t s_histRequestAt = 0;
+
+#define CHART_W 432
+#define CHART_H 120
+#define CHART_PAD_R 58
+#define CHART_PRICE_TOP 4
+#define CHART_PRICE_BOTTOM 92
+#define CHART_VOL_TOP 98
+#define CHART_VOL_BOTTOM 118
+#define CHART_PLOT_W (CHART_W - CHART_PAD_R - 1)
 
 static lv_obj_t* imgCount = nullptr;
 static lv_obj_t* imgList = nullptr;
@@ -391,6 +404,147 @@ static void cbCoinDetail(lv_event_t* e) {
   updateCrypto();
 }
 
+static inline uint16_t chart565(uint32_t hex) {
+  return lv_color_hex(hex).full;
+}
+
+static inline uint16_t chartBlend(uint16_t fg, uint16_t bg, uint8_t a) {
+  uint16_t fr = (fg >> 11) & 0x1F, fgc = (fg >> 5) & 0x3F, fb = fg & 0x1F;
+  uint16_t br = (bg >> 11) & 0x1F, bgc = (bg >> 5) & 0x3F, bb = bg & 0x1F;
+  uint16_t r = (fr * a + br * (255 - a)) / 255;
+  uint16_t g = (fgc * a + bgc * (255 - a)) / 255;
+  uint16_t b = (fb * a + bb * (255 - a)) / 255;
+  return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+static String chartAxisText(float v) {
+  char b[20];
+  if (v >= 1e9f) snprintf(b, sizeof(b), "%.1fB", v / 1e9f);
+  else if (v >= 1e6f) snprintf(b, sizeof(b), "%.1fM", v / 1e6f);
+  else if (v >= 1e3f) snprintf(b, sizeof(b), "%.2fK", v / 1e3f);
+  else snprintf(b, sizeof(b), "%.0f", v);
+  return String(b);
+}
+
+static void chartSetPx(int x, int y, uint16_t color) {
+  if (x < 0 || x >= CHART_W || y < 0 || y >= CHART_H) return;
+  s_chartBuf[y * CHART_W + x].full = color;
+}
+
+static void drawHistoryChart(const CoinHistory& h) {
+  if (!coinCanvas || !s_chartBuf || h.count < 2) return;
+  const uint16_t bg = chart565(C_PANEL);
+  const uint16_t line = chart565(h.change >= 0 ? C_GREEN : C_RED);
+  const uint16_t grid = chart565(0x334155);
+  const uint16_t muted = chart565(C_MUTED);
+  const uint16_t gray = chart565(0x94A3B8);
+
+  for (int i = 0; i < CHART_W * CHART_H; i++) s_chartBuf[i].full = bg;
+
+  float lo = h.min, hi = h.max;
+  if (hi <= lo) hi = lo + 1;
+  float pad = (hi - lo) * 0.08f;
+  lo -= pad;
+  hi += pad;
+  const int plotW = CHART_PLOT_W;
+
+  auto px = [&](int i) { return i * (plotW - 1) / (h.count - 1); };
+  auto py = [&](float v) {
+    int y = CHART_PRICE_BOTTOM - (int)((v - lo) / (hi - lo) * (CHART_PRICE_BOTTOM - CHART_PRICE_TOP));
+    if (y < CHART_PRICE_TOP) y = CHART_PRICE_TOP;
+    if (y > CHART_PRICE_BOTTOM) y = CHART_PRICE_BOTTOM;
+    return y;
+  };
+
+  /* Area gradient: a soft fill from the price line down to the baseline. */
+  for (int x = 0; x < plotW; x++) {
+    float t = (float)x * (h.count - 1) / (plotW - 1);
+    int i = (int)t;
+    if (i >= h.count - 1) i = h.count - 2;
+    float f = t - i;
+    float v = h.points[i] + (h.points[i + 1] - h.points[i]) * f;
+    int y = py(v);
+    int span = CHART_PRICE_BOTTOM - y;
+    if (span < 1) span = 1;
+    for (int yy = y; yy <= CHART_PRICE_BOTTOM; yy++) {
+      uint8_t a = (uint8_t)((1.0f - (float)(yy - y) / span) * 58.0f);
+      int idx = yy * CHART_W + 1 + x;
+      s_chartBuf[idx].full = chartBlend(line, s_chartBuf[idx].full, a);
+    }
+  }
+
+  /* Faint dashed grid. */
+  for (int k = 0; k <= 3; k++) {
+    int y = CHART_PRICE_TOP + k * (CHART_PRICE_BOTTOM - CHART_PRICE_TOP) / 3;
+    for (int x = 0; x < plotW; x += 7) {
+      for (int d = 0; d < 3 && x + d < plotW; d++) {
+        int idx = y * CHART_W + 1 + x + d;
+        s_chartBuf[idx].full = chartBlend(grid, s_chartBuf[idx].full, 70);
+      }
+    }
+  }
+
+  /* Volume bars in the lower band. */
+  if (h.volMax > 0) {
+    int bw = plotW / h.count;
+    if (bw < 2) bw = 2;
+    if (bw > 9) bw = 9;
+    for (int i = 0; i < h.count; i++) {
+      int bh = (int)(h.volumes[i] / h.volMax * (CHART_VOL_BOTTOM - CHART_VOL_TOP));
+      if (bh < 1) bh = 1;
+      int x0 = px(i) - bw / 2;
+      for (int x = x0; x < x0 + bw; x++) {
+        for (int y = CHART_VOL_BOTTOM - bh; y <= CHART_VOL_BOTTOM; y++) {
+          if (x < 0 || x >= plotW) continue;
+          int idx = y * CHART_W + 1 + x;
+          s_chartBuf[idx].full = chartBlend(gray, s_chartBuf[idx].full, 72);
+        }
+      }
+    }
+  }
+
+  /* Dashed reference line at the first price of the period. */
+  int sy = py(h.points[0]);
+  for (int x = 0; x < plotW; x += 8) {
+    for (int d = 0; d < 4 && x + d < plotW; d++) {
+      int idx = sy * CHART_W + 1 + x + d;
+      s_chartBuf[idx].full = chartBlend(muted, s_chartBuf[idx].full, 150);
+    }
+  }
+
+  /* Price line, 2 px thick. */
+  for (int i = 0; i < h.count - 1; i++) {
+    int x0 = px(i), x1 = px(i + 1);
+    int y0 = py(h.points[i]), y1 = py(h.points[i + 1]);
+    for (int x = x0; x <= x1; x++) {
+      float t = (x1 == x0) ? 0.0f : (float)(x - x0) / (x1 - x0);
+      int y = y0 + (int)((y1 - y0) * t);
+      chartSetPx(1 + x, y, line);
+      chartSetPx(1 + x, y + 1, line);
+    }
+  }
+
+  /* Last point marker. */
+  int lx = px(h.count - 1), ly = py(h.points[h.count - 1]);
+  for (int dx = -2; dx <= 2; dx++)
+    for (int dy = -2; dy <= 2; dy++)
+      if (dx * dx + dy * dy <= 5) chartSetPx(1 + lx + dx, ly + dy, line);
+
+  if (coinAxisMax) {
+    lv_obj_clear_flag(coinAxisMax, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(coinAxisMax, chartAxisText(hi).c_str());
+  }
+  if (coinAxisMid) {
+    lv_obj_clear_flag(coinAxisMid, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(coinAxisMid, chartAxisText((lo + hi) / 2).c_str());
+  }
+  if (coinAxisMin) {
+    lv_obj_clear_flag(coinAxisMin, LV_OBJ_FLAG_HIDDEN);
+    lv_label_set_text(coinAxisMin, chartAxisText(lo).c_str());
+  }
+  lv_obj_invalidate(coinCanvas);
+}
+
 static void buildCryptoTab(lv_obj_t* tab) {
   styleTab(tab);
   mkLabel(tab, "Criptomonedas", &lv_font_montserrat_20, C_TEXT, 16, 8, 220, 26);
@@ -420,25 +574,34 @@ static void buildCryptoTab(lv_obj_t* tab) {
   for (int i = 0; i < 4; i++) {
     coinRangeBtn[i] = mkButton(coinSingle, rlabels[i], 12 + i * 108, 96, 100, 26, cbRange, (void*)(intptr_t)i);
   }
-  coinChart = lv_chart_create(coinSingle);
-  lv_obj_set_pos(coinChart, 12, 128);
-  lv_obj_set_size(coinChart, 432, 108);
-  lv_obj_set_style_bg_opa(coinChart, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(coinChart, 0, 0);
-  lv_obj_set_style_pad_all(coinChart, 0, 0);
-  lv_obj_set_style_width(coinChart, 0, LV_PART_INDICATOR);
-  lv_obj_set_style_height(coinChart, 0, LV_PART_INDICATOR);
-  lv_obj_set_style_line_width(coinChart, 2, LV_PART_ITEMS);
-  lv_chart_set_type(coinChart, LV_CHART_TYPE_LINE);
-  lv_chart_set_point_count(coinChart, HIST_POINTS);
-  lv_chart_set_div_line_count(coinChart, 3, 0);
-  lv_chart_set_range(coinChart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
-  coinSeries = lv_chart_add_series(coinChart, lv_color_hex(C_ACCENT), LV_CHART_AXIS_PRIMARY_Y);
+  coinCanvas = lv_canvas_create(coinSingle);
+  lv_obj_set_pos(coinCanvas, 12, 126);
+  lv_obj_set_size(coinCanvas, CHART_W, CHART_H);
+  lv_obj_set_style_bg_opa(coinCanvas, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(coinCanvas, 0, 0);
+  lv_obj_set_style_pad_all(coinCanvas, 0, 0);
+  lv_obj_clear_flag(coinCanvas, LV_OBJ_FLAG_SCROLLABLE);
+  s_chartBuf = (lv_color_t*)heap_caps_malloc(
+      CHART_W * CHART_H * sizeof(lv_color_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (s_chartBuf) {
+    for (int i = 0; i < CHART_W * CHART_H; i++) s_chartBuf[i].full = chart565(C_PANEL);
+    lv_canvas_set_buffer(coinCanvas, s_chartBuf, CHART_W, CHART_H, LV_IMG_CF_TRUE_COLOR);
+  }
+  lv_obj_add_flag(coinCanvas, LV_OBJ_FLAG_HIDDEN);
+  coinAxisMax = mkLabel(coinSingle, "--", &lv_font_montserrat_12, C_MUTED,
+                        390, 128, 54, 16, LV_TEXT_ALIGN_RIGHT);
+  coinAxisMid = mkLabel(coinSingle, "--", &lv_font_montserrat_12, C_MUTED,
+                        390, 166, 54, 16, LV_TEXT_ALIGN_RIGHT);
+  coinAxisMin = mkLabel(coinSingle, "--", &lv_font_montserrat_12, C_MUTED,
+                        390, 206, 54, 16, LV_TEXT_ALIGN_RIGHT);
+  lv_obj_add_flag(coinAxisMax, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(coinAxisMid, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(coinAxisMin, LV_OBJ_FLAG_HIDDEN);
   coinChartMsg = mkLabel(coinSingle, "Cargando historico...", &lv_font_montserrat_14,
-                         C_MUTED, 12, 166, 432, 20, LV_TEXT_ALIGN_CENTER);
-  coinStatMax = mkLabel(coinSingle, "Max --", &lv_font_montserrat_12, C_MUTED, 12, 246, 140, 18);
-  coinStatMin = mkLabel(coinSingle, "Min --", &lv_font_montserrat_12, C_MUTED, 160, 246, 140, 18);
-  coinStatChg = mkLabel(coinSingle, "Cambio --", &lv_font_montserrat_12, C_MUTED, 308, 246, 136, 18);
+                         C_MUTED, 12, 176, 432, 20, LV_TEXT_ALIGN_CENTER);
+  coinStatMax = mkLabel(coinSingle, "Max --", &lv_font_montserrat_12, C_MUTED, 12, 252, 140, 18);
+  coinStatMin = mkLabel(coinSingle, "Min --", &lv_font_montserrat_12, C_MUTED, 160, 252, 140, 18);
+  coinStatChg = mkLabel(coinSingle, "Cambio --", &lv_font_montserrat_12, C_MUTED, 308, 252, 136, 18);
   lv_obj_add_flag(coinSingle, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -986,37 +1149,38 @@ static void updateCrypto() {
     CoinHistory h;
     cryptoHistoryGet(h);
     bool matches = h.valid && h.id == c.id && h.range == s_histRange;
-    if (s_curTab == 1 && !matches && !h.loading && millis() - s_histRequestAt > 4000) {
+    uint32_t retryMs = h.error ? 30000 : 4000;
+    if (s_curTab == 1 && !matches && !h.loading && millis() - s_histRequestAt > retryMs) {
       cryptoHistoryRequest(c.id, s_histRange);
       s_histRequestAt = millis();
       cryptoHistoryGet(h);
     }
 
-    if (matches && h.count > 1) {
-      lv_obj_clear_flag(coinChart, LV_OBJ_FLAG_HIDDEN);
+    if (matches && h.count > 1 && s_chartBuf) {
+      if (coinCanvas) lv_obj_clear_flag(coinCanvas, LV_OBJ_FLAG_HIDDEN);
       lv_obj_add_flag(coinChartMsg, LV_OBJ_FLAG_HIDDEN);
+      drawHistoryChart(h);
       uint32_t lineColor = h.change >= 0 ? C_GREEN : C_RED;
-      lv_chart_set_series_color(coinChart, coinSeries, lv_color_hex(lineColor));
       String hc = mpFormatChange(h.change);
       if (h.change >= 0) hc = String(LV_SYMBOL_UP) + " " + hc;
       else hc = String(LV_SYMBOL_DOWN) + " " + hc;
       lv_label_set_text(coinSingleChange, hc.c_str());
       lv_obj_set_style_text_color(coinSingleChange, lv_color_hex(lineColor), 0);
-      lv_obj_set_style_text_color(coinStatChg, lv_color_hex(lineColor), 0);
-      lv_chart_set_point_count(coinChart, h.count);
-      lv_chart_set_range(coinChart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
-      float span = h.max - h.min;
-      if (span <= 0) span = 1;
-      for (int i = 0; i < h.count; i++) {
-        lv_chart_set_next_value(coinChart, coinSeries, (lv_coord_t)((h.points[i] - h.min) * 1000.0f / span));
-      }
       lv_label_set_text_fmt(coinStatMax, "Max %s", mpFormatMoney(h.max, currency).c_str());
       lv_label_set_text_fmt(coinStatMin, "Min %s", mpFormatMoney(h.min, currency).c_str());
       lv_label_set_text_fmt(coinStatChg, "Cambio %s", mpFormatChange(h.change).c_str());
+      lv_obj_set_style_text_color(coinStatChg, lv_color_hex(lineColor), 0);
     } else {
-      lv_obj_add_flag(coinChart, LV_OBJ_FLAG_HIDDEN);
+      if (coinCanvas) lv_obj_add_flag(coinCanvas, LV_OBJ_FLAG_HIDDEN);
+      if (coinAxisMax) lv_obj_add_flag(coinAxisMax, LV_OBJ_FLAG_HIDDEN);
+      if (coinAxisMid) lv_obj_add_flag(coinAxisMid, LV_OBJ_FLAG_HIDDEN);
+      if (coinAxisMin) lv_obj_add_flag(coinAxisMin, LV_OBJ_FLAG_HIDDEN);
       lv_obj_clear_flag(coinChartMsg, LV_OBJ_FLAG_HIDDEN);
-      lv_label_set_text(coinChartMsg, h.error ? "Sin historico" : "Cargando historico...");
+      const char* msg = h.error ? "Sin historico" : "Cargando historico...";
+      if (!s_chartBuf) msg = "Sin memoria para la grafica";
+      else if (h.error && h.errorText == "HTTP -1") msg = "Sin conexion con CoinGecko";
+      else if (h.error && h.errorText.indexOf("429") >= 0) msg = "Limite CoinGecko";
+      lv_label_set_text(coinChartMsg, msg);
     }
 
     if (coinUpdated) {
@@ -1232,6 +1396,9 @@ String uiDebugInfo() {
     doc["kb_scr_w"] = (scrWifi ? lv_obj_get_width(scrWifi) : 0);
     doc["kb_scr_h"] = (scrWifi ? lv_obj_get_height(scrWifi) : 0);
   }
+  doc["crypto_tab"] = s_curTab;
+  doc["crypto_range"] = s_histRange;
+  doc["crypto_detail"] = s_detailIndex;
   lv_mem_monitor_t mon;
   lv_mem_monitor(&mon);
   doc["lv_mem_free"] = mon.free_size;

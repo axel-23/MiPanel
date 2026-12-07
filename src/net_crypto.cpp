@@ -19,10 +19,14 @@ SemaphoreHandle_t g_cryptoMutex = nullptr;
 static uint32_t s_lastFetch = 0;
 
 CoinHistory g_history;
+CoinHistory g_webHistory;
 volatile bool g_historyDirty = false;
 static volatile bool s_histPending = false;
 static String s_histId;
 static int    s_histRange = 0;
+static volatile bool s_webHistPending = false;
+static String s_webHistId;
+static int    s_webHistRange = 0;
 
 struct CoinDef { const char* id; const char* sym; const char* name; };
 static const CoinDef kCoins[] = {
@@ -211,7 +215,32 @@ void cryptoHistoryGet(CoinHistory& out) {
   cryptoUnlock();
 }
 
-static bool cryptoFetchHistory(const String& id, int range) {
+bool cryptoWebHistoryRequest(const String& id, int range) {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  cryptoLock();
+  g_webHistory.id = id;
+  g_webHistory.range = range;
+  g_webHistory.valid = false;
+  g_webHistory.loading = true;
+  g_webHistory.error = false;
+  g_webHistory.errorText = "";
+  g_webHistory.count = 0;
+  cryptoUnlock();
+  s_webHistId = id;
+  s_webHistRange = range;
+  s_webHistPending = true;
+  Serial.printf("[CRIPTO] historia web req %s rango %d\n", id.c_str(), range);
+  return true;
+}
+
+void cryptoWebHistoryGet(CoinHistory& out) {
+  cryptoLock();
+  out = g_webHistory;
+  cryptoUnlock();
+}
+
+static bool cryptoFetchHistory(const String& id, int range, CoinHistory* target) {
+  if (!target) return false;
   int days = range == 0 ? 1 : (range == 1 ? 7 : (range == 2 ? 30 : 365));
   String currency;
   configLock();
@@ -231,11 +260,12 @@ static bool cryptoFetchHistory(const String& id, int range) {
   http.setReuse(false);
   if (!http.begin(client, url)) {
     cryptoLock();
-    g_history.loading = false;
-    g_history.error = true;
-    g_history.errorText = "http.begin";
+    target->loading = false;
+    target->error = true;
+    target->errorText = "http.begin";
+    target->fetchedAt = millis();
     cryptoUnlock();
-    g_historyDirty = true;
+    if (target == &g_history) g_historyDirty = true;
     return false;
   }
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
@@ -246,11 +276,12 @@ static bool cryptoFetchHistory(const String& id, int range) {
     Serial.printf("[CRIPTO] historia HTTP %d\n", code);
     http.end();
     cryptoLock();
-    g_history.loading = false;
-    g_history.error = true;
-    g_history.errorText = String("HTTP ") + code;
+    target->loading = false;
+    target->error = true;
+    target->errorText = String("HTTP ") + code;
+    target->fetchedAt = millis();
     cryptoUnlock();
-    g_historyDirty = true;
+    if (target == &g_history) g_historyDirty = true;
     return false;
   }
   String payload = http.getString();
@@ -259,36 +290,41 @@ static bool cryptoFetchHistory(const String& id, int range) {
                 (unsigned)ESP.getFreeHeap());
   DynamicJsonDocument filter(256);
   filter["prices"] = true;
+  filter["total_volumes"] = true;
   struct PsramAllocator {
     void* allocate(size_t size) { return heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
     void deallocate(void* p) { free(p); }
     void* reallocate(void* p, size_t size) { return heap_caps_realloc(p, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
   };
-  BasicJsonDocument<PsramAllocator> doc(65536);
+  BasicJsonDocument<PsramAllocator> doc(131072);
   DeserializationError err = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
   if (err) {
     Serial.printf("[CRIPTO] historia JSON: %s\n", err.c_str());
     cryptoLock();
-    g_history.loading = false;
-    g_history.error = true;
-    g_history.errorText = String("JSON ") + err.c_str();
+    target->loading = false;
+    target->error = true;
+    target->errorText = String("JSON ") + err.c_str();
+    target->fetchedAt = millis();
     cryptoUnlock();
-    g_historyDirty = true;
+    if (target == &g_history) g_historyDirty = true;
     return false;
   }
   JsonArray prices = doc["prices"].as<JsonArray>();
+  JsonArray volumes = doc["total_volumes"].as<JsonArray>();
   int total = prices.size();
+  int volTotal = volumes.size();
   if (total < 2) {
     String keys;
     JsonObject root = doc.as<JsonObject>();
     for (JsonPair kv : root) { keys += kv.key().c_str(); keys += ","; }
     Serial.printf("[CRIPTO] historia sin precios: keys=%s\n", keys.c_str());
     cryptoLock();
-    g_history.loading = false;
-    g_history.error = true;
-    g_history.errorText = String("Sin datos (") + keys + ")";
+    target->loading = false;
+    target->error = true;
+    target->errorText = String("Sin datos (") + keys + ")";
+    target->fetchedAt = millis();
     cryptoUnlock();
-    g_historyDirty = true;
+    if (target == &g_history) g_historyDirty = true;
     return false;
   }
 
@@ -302,18 +338,26 @@ static bool cryptoFetchHistory(const String& id, int range) {
   h.errorText = "";
   h.min = 1e30f;
   h.max = -1e30f;
+  h.volMax = 0;
   for (int i = 0; i < h.count; i++) {
     int idx = (int)((long)i * (total - 1) / (h.count - 1));
     float v = prices[idx][1].as<float>();
     h.points[i] = v;
     if (v < h.min) h.min = v;
     if (v > h.max) h.max = v;
+    float vol = (idx < volTotal) ? volumes[idx][1].as<float>() : 0;
+    h.volumes[i] = vol;
+    if (vol > h.volMax) h.volMax = vol;
   }
+  // CoinGecko devuelve milisegundos; se guardan segundos para no desbordar 32 bits.
+  h.firstTs = (uint32_t)(prices[0][0].as<double>() / 1000.0);
+  h.lastTs = (uint32_t)(prices[total - 1][0].as<double>() / 1000.0);
   h.change = h.points[0] > 0 ? ((h.points[h.count - 1] - h.points[0]) / h.points[0]) * 100.0f : 0;
+  h.fetchedAt = millis();
   cryptoLock();
-  g_history = h;
+  *target = h;
   cryptoUnlock();
-  g_historyDirty = true;
+  if (target == &g_history) g_historyDirty = true;
   Serial.printf("[CRIPTO] historia %s rango %d: %d puntos\n", id.c_str(), range, h.count);
   return true;
 }
@@ -332,7 +376,11 @@ static void cryptoTask(void* arg) {
 
     if (s_histPending) {
       s_histPending = false;
-      cryptoFetchHistory(s_histId, s_histRange);
+      cryptoFetchHistory(s_histId, s_histRange, &g_history);
+    }
+    if (s_webHistPending) {
+      s_webHistPending = false;
+      cryptoFetchHistory(s_webHistId, s_webHistRange, &g_webHistory);
     }
     bool due = (s_lastFetch == 0) || (millis() - s_lastFetch >= interval * 1000UL);
     if (WiFi.status() == WL_CONNECTED && (due || force)) {

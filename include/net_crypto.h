@@ -11,7 +11,7 @@ struct CoinData {
   bool   valid  = false;
 };
 
-#define HIST_POINTS 32
+#define HIST_POINTS 64
 struct CoinHistory {
   String id;
   int    range = 0;
@@ -21,6 +21,11 @@ struct CoinHistory {
   String errorText;
   int    count = 0;
   float  points[HIST_POINTS];
+  float  volumes[HIST_POINTS];
+  float  volMax = 0;
+  uint32_t firstTs = 0;
+  uint32_t lastTs = 0;
+  uint32_t fetchedAt = 0;
   float  min = 0;
   float  max = 0;
   float  change = 0;
@@ -28,6 +33,7 @@ struct CoinHistory {
 
 extern CoinData g_coins[MAX_COINS];
 extern CoinHistory g_history;
+extern CoinHistory g_webHistory;
 extern volatile bool g_historyDirty;
 extern int      g_coinCount;
 extern bool     g_cryptoValid;
@@ -42,6 +48,8 @@ void cryptoBegin();
 bool cryptoFetchNow();
 bool cryptoHistoryRequest(const String& id, int range);
 void cryptoHistoryGet(CoinHistory& out);
+bool cryptoWebHistoryRequest(const String& id, int range);
+void cryptoWebHistoryGet(CoinHistory& out);
 String coinSymbol(const String& id);
 String coinName(const String& id);
 

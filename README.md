@@ -4,7 +4,8 @@ Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima,
 
 - **Clima** actual + prevision de 3 dias (Open-Meteo, sin API key).
 - **Criptomonedas** con precio y variacion 24 h (CoinGecko).
-- **Cripto con grafica**: 24H / 7D / 30D / 1A, max/min y cambio del periodo. Con varias monedas, toca una fila para abrir su detalle y volver con la flecha.
+- **Cripto con grafica**: 24H / 7D / 30D / 1A, max/min y cambio del periodo. Con varias monedas, toca una fila para abrir su detalle y volver con la flecha. La grafica usa linea verde/roja, relleno degradado, referencia del precio inicial y barras de volumen.
+- **Grafica historica en la web**: mismo estilo, con selector de moneda y rango, ejes de precio, referencia inicial, precio actual y volumen.
 - **Galeria** JPG, JPEG, PNG y GIF en LittleFS, con visor a pantalla completa.
 - **WiFi** configurable por teclado tactil y por web.
 - **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
@@ -150,6 +151,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/close` | cerrar visor |
 | GET | `/api/next` / `/api/prev` | siguiente / anterior imagen |
 | GET | `/api/tab?n=0..3` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes); `&r=0..3` fija el rango de la grafica |
+| GET | `/api/history?id=...&r=0..3` | historico de precio y volumen (64 puntos) para la web |
 | GET | `/api/screenshot` | guardar captura en `/screenshot.bmp` |
 | GET | `/screenshot.bmp` | descargar la captura |
 | GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |
