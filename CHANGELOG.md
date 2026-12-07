@@ -39,6 +39,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Prevision de clima: se muestran los 3 dias siguientes (Lun/Mar/Mie), sin repetir el dia actual.
 - Ciudad por defecto San Salvador y zona horaria America/El_Salvador.
 - La barra superior queda sin engranaje ni boton de tema; Ajustes sigue en el dock y el tema se cambia solo en Ajustes > Interfaz.
+- Barra superior: ciudad centrada e IP con elipsis si no cabe; la IP completa queda en Ajustes.
+- Detalle de cripto validado con toque fisico.
 - Separado el panel web en `webui_html.h`, `webui_css.h` y `webui_js.h`, servidos como `/`, `/style.css` y `/app.js`.
 
 ### Fixed

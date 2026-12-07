@@ -860,9 +860,11 @@ static void buildMainScreen() {
 
   lv_obj_t* bar = mkPanel(scrMain, 0, 0, 480, 34, C_PANEL, 0);
   lv_obj_set_style_border_width(bar, 0, 0);
-  timeLabel = mkLabel(bar, "--:--", &lv_font_montserrat_16, C_TEXT, 8, 4, 92, 26);
-  cityBar = mkLabel(bar, "MiPanel", &lv_font_montserrat_16, C_MUTED, 100, 4, 180, 26, LV_TEXT_ALIGN_CENTER);
-  wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_14, C_MUTED, 282, 6, 194, 22, LV_TEXT_ALIGN_RIGHT);
+  timeLabel = mkLabel(bar, "--:--", &lv_font_montserrat_16, C_TEXT, 8, 4, 80, 26);
+  cityBar = mkLabel(bar, "MiPanel", &lv_font_montserrat_16, C_MUTED, 96, 4, 288, 26, LV_TEXT_ALIGN_CENTER);
+  lv_label_set_long_mode(cityBar, LV_LABEL_LONG_DOT);
+  wifiBar = mkLabel(bar, "AP", &lv_font_montserrat_12, C_MUTED, 384, 7, 92, 20, LV_TEXT_ALIGN_RIGHT);
+  lv_label_set_long_mode(wifiBar, LV_LABEL_LONG_DOT);
 
   lv_obj_t* content = lv_obj_create(scrMain);
   lv_obj_set_pos(content, 0, 34);
