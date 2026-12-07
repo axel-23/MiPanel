@@ -69,6 +69,7 @@ static const CoinDef kCoins[] = {
   {"chainlink", "LINK", "Chainlink"},
   {"avalanche-2", "AVAX", "Avalanche"},
   {"toncoin", "TON", "Toncoin"},
+  {"monero", "XMR", "Monero"},
   {"shiba-inu", "SHIB", "Shiba Inu"},
   {"polygon-ecosystem-token", "POL", "Polygon"},
   {"stellar", "XLM", "Stellar"},
@@ -137,7 +138,10 @@ bool cryptoFetchNow() {
   HTTPClient http;
   http.setTimeout(12000);
   http.setReuse(false);
-  if (!http.begin(client, url)) return false;
+  if (!http.begin(client, url)) {
+    s_lastFetch = millis();
+    return false;
+  }
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.addHeader("User-Agent", "MiPanel/1.0 (ESP32-S3)");
   http.addHeader("Accept", "application/json");
@@ -149,6 +153,7 @@ bool cryptoFetchNow() {
     g_cryptoError = true;
     cryptoUnlock();
     g_cryptoDirty = true;
+    s_lastFetch = millis();
     return false;
   }
   String payload = http.getString();
@@ -170,6 +175,7 @@ bool cryptoFetchNow() {
     g_cryptoError = true;
     cryptoUnlock();
     g_cryptoDirty = true;
+    s_lastFetch = millis();
     return false;
   }
 
@@ -198,6 +204,7 @@ bool cryptoFetchNow() {
     g_cryptoError = true;
     cryptoUnlock();
     g_cryptoDirty = true;
+    s_lastFetch = millis();
     return false;
   }
 

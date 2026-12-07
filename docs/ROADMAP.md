@@ -93,6 +93,8 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Compilacion en Linux (`Esp.h`) y puerto serie multiplataforma.
 - [x] GIF de hasta 2048 px de ancho (diamond.gif era 594x594) se decodifican y recortan al centro.
 - [x] Visor GIF sin franjas congeladas al ocultar los controles; captura desde el framebuffer del panel.
+- [x] Panel web: captura en PSRAM (sin escrituras flash), guardas contra polling solapado y backoff de cripto.
+- [x] UI web: inputs de archivo personalizados y selector de monedas populares (max. 5, con orden).
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
 
@@ -107,7 +109,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [ ] Sparklines en la lista de 2-5 monedas.
 - [ ] Cache servidor por moneda/rango para reducir aun mas las peticiones a CoinGecko.
 - [ ] Verificacion SHA256 en OTA y, opcionalmente, token de subida.
-- [ ] Revisar estabilidad electrica: hubo reinicios bajo carga intensa por USB.
+- [ ] Revisar estabilidad electrica: hubo reinicios bajo carga intensa por USB. Mitigado en parte: la captura ya no escribe en flash y las subidas avisan de usar 5V/2A.
 
 ### Cierre de fase
 
@@ -128,7 +130,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - CoinGecko gratuito limita peticiones. La UI muestra un aviso y permite reintentar.
 - El volumen de CoinGecko es una aproximacion visual, no el volumen por intervalo exacto de CoinMarketCap.
 - El panel web y OTA no tienen autenticacion; usar solo en red local.
-- La placa puede reiniciarse bajo carga intensa si la alimentacion USB es justa.
+- La placa puede reiniciarse bajo carga intensa si la alimentacion USB es justa. Usa una fuente de 5V/2A o un hub alimentado, sobre todo al subir imagenes/firmware.
 
 ## Siguiente paso recomendado
 
