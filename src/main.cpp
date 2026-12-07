@@ -23,7 +23,7 @@
 /* ---------------- display ---------------- */
 #define GFX_BL_PIN 38
 #define BL_LEDC_CH 7
-#define BL_LEDC_FREQ 150
+#define BL_LEDC_FREQ 5000
 #define BL_LEDC_RES 8
 Arduino_ESP32RGBPanel* bus = new Arduino_ESP32RGBPanel(
     39 /* CS */, 48 /* SCK */, 47 /* SDA */,
