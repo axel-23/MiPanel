@@ -7,7 +7,6 @@
 #include <esp_heap_caps.h>
 #include <esp_system.h>
 #include <string.h>
-#include <math.h>
 
 #include "config.h"
 #include "app_config.h"
@@ -52,19 +51,23 @@ void displayDrawBitmap(int x, int y, int w, int h, const uint16_t* data) {
 uint32_t displayFrameCount() { return s_frameDone; }
 
 static uint8_t s_brightness = 100;
+static lv_obj_t* s_dimOverlay = nullptr;
 
 void displaySetBrightness(uint8_t percent) {
   if (percent > 100) percent = 100;
   s_brightness = percent;
-  // El PWM lineal se percibe demasiado oscuro en valores medios: 70 % daba
-  // 70 % de duty y parecia casi apagado. La curva 0.6 hace 70 % -> ~81 %.
-  // 150 Hz: algunos lotes del 4848S040 no siguen PWM rapido y se apagan
-  // por debajo del 85-95 % (ESPHome/Guition usan 150 Hz).
-  uint32_t duty = 0;
-  if (percent > 0) {
-    duty = (uint32_t)(255.0f * powf((float)percent / 100.0f, 0.6f) + 0.5f);
+  if (s_dimOverlay) {
+    // Brillo por overlay: este lote del 4848S040 no admite dimming PWM fiable
+    // (se apaga a partir de ~81 % de duty). La luz queda al 100 % y se oscurece
+    // el contenido, incluidos los GIF cuando se pintan via LVGL.
+    uint8_t opa = (uint8_t)(((uint32_t)(100 - percent) * 255 + 50) / 100);
+    lv_obj_set_style_bg_opa(s_dimOverlay, opa, 0);
+    lv_obj_invalidate(s_dimOverlay);
   }
-  ledcWrite(BL_LEDC_CH, duty);
+}
+
+void displaySetBacklight(bool on) {
+  ledcWrite(BL_LEDC_CH, on ? 255 : 0);
 }
 
 uint8_t displayGetBrightness() { return s_brightness; }
@@ -128,7 +131,7 @@ static void displayBegin() {
   gfx->fillScreen(BLACK);
   ledcSetup(BL_LEDC_CH, BL_LEDC_FREQ, BL_LEDC_RES);
   ledcAttachPin(GFX_BL_PIN, BL_LEDC_CH);
-  displaySetBrightness(100);
+  displaySetBacklight(true);
 
   lv_init();
 
@@ -158,6 +161,21 @@ static void displayBegin() {
   indev_drv.type = LV_INDEV_TYPE_POINTER;
   indev_drv.read_cb = my_touchpad_read;
   lv_indev_drv_register(&indev_drv);
+
+  // Overlay de brillo encima de todas las pantallas. No es clickable ni
+  // scrollable para que los toques sigan llegando a la UI.
+  s_dimOverlay = lv_obj_create(lv_layer_top());
+  lv_obj_set_size(s_dimOverlay, SCREEN_W, SCREEN_H);
+  lv_obj_set_pos(s_dimOverlay, 0, 0);
+  lv_obj_set_style_bg_color(s_dimOverlay, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(s_dimOverlay, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(s_dimOverlay, 0, 0);
+  lv_obj_set_style_radius(s_dimOverlay, 0, 0);
+  lv_obj_set_style_pad_all(s_dimOverlay, 0, 0);
+  lv_obj_clear_flag(s_dimOverlay, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(s_dimOverlay, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(s_dimOverlay, LV_OBJ_FLAG_IGNORE_LAYOUT);
+  displaySetBrightness(s_brightness);
 }
 
 static void put16(uint8_t* p, uint16_t v) { p[0] = v & 0xFF; p[1] = (v >> 8) & 0xFF; }
