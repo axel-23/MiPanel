@@ -35,10 +35,10 @@ El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler(
 - `main.cpp`: inicializacion de hardware, LVGL, callback de frame del panel y blit directo.
 - `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/Ajustes), visor, teclado WiFi e iconos.
 - `net_weather.*`: Open-Meteo, geocoding y mapeo de codigos WMO.
-- `net_crypto.*`: CoinGecko simple price y tabla de simbolos.
+- `net_crypto.*`: CoinGecko simple price, historico `market_chart`, volumen y cache.
 - `images.*`: escaneo de LittleFS, JPEG/PNG/GIF, canvas LVGL y composicion GIF.
-- `webui.*`: servidor HTTP, config, estado, geocode, upload, delete, show, screenshot, WiFi y OTA.
-- `webui_html.h`: panel web Aurora embebido (HTML/CSS/JS).
+- `webui.*`: servidor HTTP, config, estado, historial, tema, geocode, upload, delete, show, screenshot, WiFi y OTA.
+- `webui_html.h` / `webui_css.h` / `webui_js.h`: panel Aurora separado, servido como `/`, `/style.css` y `/app.js`.
 - `wifi_manager.*`: AP+STA, credenciales, escaneo y fallback al driver.
 - `app_config.*`: modelo de configuracion y persistencia JSON.
 - `util.*`: formato de dinero/fecha/bytes, acentos y saneado de nombres.

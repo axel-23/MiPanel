@@ -2,6 +2,8 @@
 
 Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima, criptomonedas y galeria de imagenes.
 
+Version actual: **1.2.0** (Aurora UI).
+
 > Estado actual y pendientes: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **Clima** actual + prevision de 3 dias (Open-Meteo, sin API key).
@@ -115,7 +117,7 @@ Diseno **Aurora** con sidebar en escritorio, navegacion superior en pantallas es
 - **Cripto**: IDs de CoinGecko separados por coma, divisa (EUR/USD/GBP), mercado actual y confirmacion de actualizacion. La API gratuita limita peticiones: la web cachea 2 minutos y la placa espacia las descargas de historico.
 - **Imagenes**: subir varios archivos, verlos en el panel, borrarlos y capturar la pantalla.
 - **Firmware OTA**: ver version, particion activa, slot siguiente y subir un `.bin`.
-- **Ajustes**: WiFi, rotacion de pantallas/imagenes, estado del sistema y reinicio.
+- **Ajustes**: WiFi, tema de la pantalla, rotacion de pantallas/imagenes, estado del sistema y reinicio.
 
 La web no tiene autenticacion: usala solo en tu red local y no expongas el puerto 80 a Internet. La subida OTA tampoco esta autenticada.
 

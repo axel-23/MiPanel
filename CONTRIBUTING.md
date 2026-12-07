@@ -28,7 +28,7 @@ Para publicar:
 ```bash
 git checkout main
 git merge --no-ff dev
-git tag -a v1.0.0 -m "MiPanel v1.0.0"
+git tag -a v1.2.0 -m "MiPanel v1.2.0"
 ```
 
 No se hace commit directo a `main`. `dev` solo recibe merges de ramas `feat/`, `fix/`, `docs/`, `refactor/` o `chore/`.

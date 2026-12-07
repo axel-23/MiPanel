@@ -1,8 +1,8 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-06**  
-Rama activa: **`main`** (`86debb2`, merge de Aurora UI)  
-Version actual: **1.2.0** (tag `v1.2.0` pendiente)  
+Rama activa: **`main`** (release 1.2.0)  
+Version actual: **1.2.0** (tag `v1.2.0`)  
 Version estable anterior: **v1.1.0**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
@@ -109,7 +109,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Subir version a 1.2.0.
 - [x] Actualizar capturas y documentacion final.
 - [x] Merge de `feat/ui-aurora` a `main`.
-- [ ] Crear tag `v1.2.0`.
+- [x] Crear tag `v1.2.0`.
 
 ## Fuera de alcance
 
@@ -127,5 +127,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-1. Crear el tag `v1.2.0` sobre `main`.
-2. Opcional: cache por rango, sparklines, SHA256/token OTA y estabilidad electrica.
+Release 1.2.0 cerrada. Opcional: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
