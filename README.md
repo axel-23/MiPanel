@@ -147,7 +147,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 
 - Formatos: `.jpg`, `.jpeg`, `.png`, `.gif`.
 - Se guardan en `/images` de LittleFS (~10 MB).
-- Recomendado 480x480. Las JPEG grandes se reducen; PNG/GIF se centran y recortan. Los GIF de hasta 2048 px de ancho se decodifican (se recorta el centro a 480x480).
+- Recomendado 480x480. Las JPEG grandes se reducen; PNG/GIF se centran y recortan. Los PNG de hasta 1920 px se escalan para caber; la web convierte JPG/PNG a 480 px y formato compatible al subirlos (el JPG progresivo no se decodifica directamente). Los GIF de hasta 2048 px de ancho se decodifican (se recorta el centro a 480x480).
 - Los GIF se componen frame a frame (transparencia y disposal) y se vuelcan al panel sincronizados con VSYNC.
 - Visor: anterior / play-pausa / siguiente / atras.
 - Los controles del visor se ocultan solos a los 2,5 s; un toque sobre la imagen los vuelve a mostrar.
@@ -200,7 +200,7 @@ La configuracion real se guarda en `/config.json` y se edita desde la web.
 - El panel RGB usa **un unico framebuffer en PSRAM**. Los GIF se vuelcan directamente al panel entre las barras del visor y sincronizados con el callback de frame del LCD para evitar tearing.
 - La escritura en flash bloquea PSRAM; por eso las subidas se guardan primero en PSRAM y la flash se escribe con la retroiluminacion apagada.
 - La captura de pantalla se genera en PSRAM y se sirve en streaming: no escribe en LittleFS (antes eran 691 KB y ~8 s de flash, con riesgo de reinicio por consumo).
-- El brillo se aplica con un overlay LVGL (la retroiluminacion queda al 100 % a 5 kHz): este lote del 4848S040 se apaga con dimming PWM por debajo del 100 %. Los GIF a brillo <100 se atenuan en el volcado directo con una LUT, manteniendo VSYNC (sin temblor). Las subidas apagan la luz temporalmente y la restauran.
+- El brillo se aplica con un overlay LVGL (la retroiluminacion queda al 100 % a 5 kHz): este lote del 4848S040 se apaga con dimming PWM por debajo del 100 %. Los GIF a brillo <100 se atenuan en el volcado directo con tablas R/G/B en RAM interna, manteniendo VSYNC (sin temblor). Las subidas apagan la luz temporalmente y la restauran.
 - `Arduino_GFX` esta parcheado en `lib/` con `setFrameDoneCallback()` para la sincronizacion VSYNC.
 - La UI usa texto ASCII en pantalla: las fuentes Montserrat incluidas solo traen ASCII + simbolos.
 - OTA dual app0/app1; el slot inactivo se sobrescribe en cada subida.

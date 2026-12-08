@@ -49,8 +49,10 @@
 /* Defines and variables */
 #define PNG_FILE_BUF_SIZE 2048
 // Number of bytes to reserve for current and previous lines
-// Defaults to 480 32-bit pixels max width
-#define PNG_MAX_BUFFERED_PIXELS ((480*4 + 1)*2)
+// MiPanel: soportar PNG de hasta 1920 px de ancho (pitch max 1920*3 = 5760);
+// la UI escala el resultado a 480. Se deja margen para la alineacion a 16 B
+// que hace PNGdec al separar la linea actual y la anterior.
+#define PNG_MAX_BUFFERED_PIXELS ((1920*3 + 32))
 // PNG filter type
 enum {
     PNG_FILTER_NONE=0,
