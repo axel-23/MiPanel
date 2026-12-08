@@ -43,16 +43,22 @@ static uint8_t     s_gifTrans = 0;
    completo o las franjas superior/inferior se quedan congeladas. */
 static bool        s_chromeVisible = true;
 static uint16_t*   s_dimBuf = nullptr;
-static uint16_t*   s_dimLut = nullptr;
-static uint16_t    s_dimLutPercent = 0xFFFF;
+static uint16_t    s_dimR[32];
+static uint16_t    s_dimG[64];
+static uint16_t    s_dimB[32];
+static uint8_t     s_dimPercent = 0xFF;
 static const uint16_t CANVAS_BG565 = 0x0862; // 0x0B0F14 en RGB565
 
 volatile int g_gifDbgHasT = -1, g_gifDbgTrans = -1, g_gifDbgBg = -1, g_gifDbgDisp = -1;
 volatile uint16_t g_gifDbgPal0 = 0, g_gifDbgPalBg = 0;
 
 static PNG* s_png = nullptr;
-static uint16_t s_pngLine[SCREEN_W];
+static uint16_t* s_pngLine = nullptr;
+static int s_pngLineCap = 0;
+static int s_pngSrcW = 0, s_pngSrcH = 0;
+static int s_pngDw = 0, s_pngDh = 0;
 static int s_pngOffX = 0, s_pngOffY = 0;
+static String s_decodeError;
 
 static void clearCanvas() {
   if (!s_canvas) return;
@@ -103,9 +109,23 @@ static int jpegDrawCB(JPEGDRAW* pDraw) {
 }
 
 static void pngDrawCB(PNGDRAW* pDraw) {
-  if (!s_png) return;
+  if (!s_png || !s_pngLine) return;
   s_png->getLineAsRGB565(pDraw, s_pngLine, PNG_RGB565_LITTLE_ENDIAN, 0x00140F0B);
-  blitLine(s_pngOffX, s_pngOffY + pDraw->y, pDraw->iWidth, s_pngLine);
+  if (s_pngDw == s_pngSrcW && s_pngDh == s_pngSrcH) {
+    blitLine(s_pngOffX, s_pngOffY + pDraw->y, pDraw->iWidth, s_pngLine);
+    return;
+  }
+  // Escalado nearest-neighbor para que una imagen grande quepa entera.
+  int y = s_pngOffY + (pDraw->y * s_pngDh) / s_pngSrcH;
+  if (y < 0 || y >= SCREEN_H) return;
+  int sw = pDraw->iWidth;
+  if (sw <= 0) return;
+  for (int x = 0; x < s_pngDw; x++) {
+    int px = s_pngOffX + x;
+    if (px < 0 || px >= SCREEN_W) continue;
+    int sx = (x * sw) / s_pngDw;
+    s_canvasBuf[y * SCREEN_W + px] = s_pngLine[sx];
+  }
 }
 
 static void gifBlitToPanel() {
@@ -113,36 +133,34 @@ static void gifBlitToPanel() {
   const uint16_t* src = s_canvasBuf;
   uint8_t br = displayGetBrightness();
   if (br < 100) {
-    // Antes se repintaba via LVGL, lo que producia temblor/tearing. Ahora se
-    // atenua el buffer y se sigue volcando directo entre VSYNC.
+    // Antes se repintaba via LVGL (temblor). Ahora se atenua el buffer con
+    // tablas pequenas en RAM interna y se sigue volcando directo entre VSYNC.
     if (!s_dimBuf) {
       s_dimBuf = (uint16_t*)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2,
                                              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     }
-    if (!s_dimLut) {
-      s_dimLut = (uint16_t*)heap_caps_malloc(65536 * sizeof(uint16_t),
-                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    }
-    if (!s_dimBuf || !s_dimLut) {
+    if (!s_dimBuf) {
       if (s_canvas) lv_obj_invalidate(s_canvas);
       return;
     }
-    if (s_dimLutPercent != br) {
+    if (s_dimPercent != br) {
       uint32_t factor = (uint32_t)br * 256 / 100;
-      for (uint32_t c = 0; c < 65536; c++) {
-        uint32_t r = (c >> 11) & 0x1F;
-        uint32_t g = (c >> 5) & 0x3F;
-        uint32_t b = c & 0x1F;
-        r = (r * factor) >> 8;
-        g = (g * factor) >> 8;
-        b = (b * factor) >> 8;
-        s_dimLut[c] = (uint16_t)((r << 11) | (g << 5) | b);
-      }
-      s_dimLutPercent = br;
+      for (int i = 0; i < 32; i++) s_dimR[i] = (uint16_t)((((uint32_t)i * factor) >> 8) << 11);
+      for (int i = 0; i < 64; i++) s_dimG[i] = (uint16_t)((((uint32_t)i * factor) >> 8) << 5);
+      for (int i = 0; i < 32; i++) s_dimB[i] = (uint16_t)(((uint32_t)i * factor) >> 8);
+      s_dimPercent = br;
     }
-    const uint16_t* s = s_canvasBuf;
-    uint16_t* d = s_dimBuf;
-    for (uint32_t i = 0; i < (uint32_t)SCREEN_W * SCREEN_H; i++) d[i] = s_dimLut[s[i]];
+    // Solo se atenua la zona que se va a volcar: 380 filas con barras visibles,
+    // 480 si estan ocultas.
+    int y0 = s_chromeVisible ? 44 : 0;
+    int rows = s_chromeVisible ? 380 : 480;
+    const uint16_t* s = s_canvasBuf + y0 * SCREEN_W;
+    uint16_t* d = s_dimBuf + y0 * SCREEN_W;
+    uint32_t count = (uint32_t)rows * SCREEN_W;
+    for (uint32_t i = 0; i < count; i++) {
+      uint16_t c = s[i];
+      d[i] = (uint16_t)(s_dimR[c >> 11] | s_dimG[(c >> 5) & 63] | s_dimB[c & 31]);
+    }
     src = s_dimBuf;
   }
 
@@ -240,7 +258,7 @@ static String lowerExt(const String& n) {
 
 static bool showJpeg(uint8_t* data, uint32_t size, const String& name) {
   JPEGDEC* jpeg = new JPEGDEC();
-  if (!jpeg) return false;
+  if (!jpeg) { s_decodeError = "Sin memoria para JPEG"; return false; }
   bool ok = false;
   if (jpeg->openRAM(data, size, jpegDrawCB)) {
     int w = jpeg->getWidth();
@@ -257,12 +275,20 @@ static bool showJpeg(uint8_t* data, uint32_t size, const String& name) {
     int oy = (SCREEN_H - dh) / 2;
     jpeg->setPixelType(RGB565_LITTLE_ENDIAN);
     ok = jpeg->decode(ox, oy, opt) != 0;
-    Serial.printf("[IMG] JPG %s %dx%d -> %dx%d %s\n", name.c_str(), w, h, dw, dh, ok ? "OK" : "ERROR");
+    if (!ok) {
+      // JPEGDEC solo maneja bien baseline; los progresivos fallan.
+      s_decodeError = "JPEG no soportado (progresivo); subelo desde la web.";
+    }
+    Serial.printf("[IMG] JPG %s %dx%d -> %dx%d %s (err=%d)\n", name.c_str(), w, h, dw, dh,
+                  ok ? "OK" : "ERROR", jpeg->getLastError());
     if (ok) {
       char b[64];
       snprintf(b, sizeof(b), "JPG %dx%d  %s", w, h, mpHumanBytes(size).c_str());
       if (s_statusLabel) lv_label_set_text(s_statusLabel, b);
     }
+  } else {
+    s_decodeError = "JPEG no soportado o corrupto; subelo desde la web.";
+    Serial.printf("[IMG] JPG open error %s err=%d\n", name.c_str(), jpeg->getLastError());
   }
   delete jpeg;
   return ok;
@@ -276,17 +302,47 @@ static bool showPng(uint8_t* data, uint32_t size, const String& name) {
   if (rc == PNG_SUCCESS) {
     int w = s_png->getWidth();
     int h = s_png->getHeight();
-    s_pngOffX = (SCREEN_W - w) / 2;
-    s_pngOffY = (SCREEN_H - h) / 2;
+    if (!s_pngLine || s_pngLineCap < w) {
+      if (s_pngLine) { free(s_pngLine); s_pngLine = nullptr; }
+      s_pngLine = (uint16_t*)heap_caps_malloc((size_t)w * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+      if (!s_pngLine) s_pngLine = (uint16_t*)malloc((size_t)w * 2);
+      s_pngLineCap = s_pngLine ? w : 0;
+    }
+    if (!s_pngLine) {
+      Serial.println("[IMG] PNG sin buffer de linea");
+      s_decodeError = "PNG sin memoria para linea";
+      delete s_png;
+      s_png = nullptr;
+      return false;
+    }
+    float scale = 1.0f;
+    if (w > SCREEN_W || h > SCREEN_H) {
+      float sx = (float)SCREEN_W / (float)w;
+      float sy = (float)SCREEN_H / (float)h;
+      scale = sx < sy ? sx : sy;
+    }
+    int dw = (int)(w * scale + 0.5f);
+    int dh = (int)(h * scale + 0.5f);
+    if (dw < 1) dw = 1; if (dw > SCREEN_W) dw = SCREEN_W;
+    if (dh < 1) dh = 1; if (dh > SCREEN_H) dh = SCREEN_H;
+    s_pngSrcW = w; s_pngSrcH = h;
+    s_pngDw = dw;  s_pngDh = dh;
+    s_pngOffX = (SCREEN_W - dw) / 2;
+    s_pngOffY = (SCREEN_H - dh) / 2;
     int drc = s_png->decode(nullptr, PNG_FAST_PALETTE);
     ok = (drc == PNG_SUCCESS);
-    Serial.printf("[IMG] PNG %s %dx%d %s (rc=%d)\n", name.c_str(), w, h, ok ? "OK" : "ERROR", drc);
+    if (!ok) {
+      s_decodeError = drc == PNG_TOO_BIG ? "PNG demasiado grande (max 1920 px)" : "Error al decodificar PNG";
+    }
+    Serial.printf("[IMG] PNG %s %dx%d -> %dx%d %s (rc=%d)\n", name.c_str(), w, h, dw, dh,
+                  ok ? "OK" : "ERROR", drc);
     if (ok) {
       char b[64];
       snprintf(b, sizeof(b), "PNG %dx%d  %s", w, h, mpHumanBytes(size).c_str());
       if (s_statusLabel) lv_label_set_text(s_statusLabel, b);
     }
   } else {
+    s_decodeError = rc == PNG_TOO_BIG ? "PNG demasiado grande (max 1920 px)" : "PNG no soportado";
     Serial.printf("[IMG] PNG open error %s rc=%d\n", name.c_str(), rc);
   }
   delete s_png;
@@ -458,6 +514,7 @@ bool imagesShow(int index) {
   s_index = index;
   s_lastOk = false;
   s_lastError = "";
+  s_decodeError = "";
   s_lastName = s_items[index].name;
 
   closeGif();
@@ -494,8 +551,8 @@ bool imagesShow(int index) {
   if (!ok) {
     clearCanvas();
     s_lastOk = false;
-    s_lastError = "Error al decodificar";
-    if (s_statusLabel) lv_label_set_text(s_statusLabel, "Error al decodificar");
+    s_lastError = s_decodeError.length() ? s_decodeError : "Error al decodificar";
+    if (s_statusLabel) lv_label_set_text(s_statusLabel, s_lastError.c_str());
     return false;
   }
 

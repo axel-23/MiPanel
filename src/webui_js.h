@@ -546,18 +546,41 @@ function uploadOne(file, onProgress){
     const fd = new FormData(); fd.append('file', file, file.name); xhr.send(fd);
   });
 }
+async function optimizeImage(file){
+  if (!/\.(jpe?g|png)$/i.test(file.name)) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const max = 480;
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    const type = /\.png$/i.test(file.name) ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise(res => c.toBlob(res, type, 0.92));
+    try { bmp.close(); } catch (e) {}
+    if (!blob) return file;
+    return new File([blob], file.name, { type, lastModified: Date.now() });
+  } catch (e) {
+    return file;
+  }
+}
 async function uploadFiles(){
   if (uploadBusy) return;
   const input = $('files'); const files = Array.from(input.files || []);
   if (!files.length) { setMsg('upMsg', 'Selecciona al menos una imagen.', false); return; }
   const btn = $('upBtn'), bar = $('upBar');
-  const total = files.reduce((s, f) => s + (f.size || 0), 0);
-  let done = 0;
   uploadBusy = true; if (btn) btn.disabled = true;
   bar.style.width = '0';
-  setMsg('upMsg', 'Preparando ' + files.length + ' archivo(s)...', true);
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i];
+  setMsg('upMsg', 'Optimizando imagenes...', true);
+  const prepared = [];
+  for (const f of files) prepared.push(await optimizeImage(f));
+  const total = prepared.reduce((s, f) => s + (f.size || 0), 0);
+  let done = 0;
+  setMsg('upMsg', 'Preparando ' + prepared.length + ' archivo(s)...', true);
+  for (let i = 0; i < prepared.length; i++) {
+    const f = prepared[i];
     try {
       await uploadOne(f, pct => {
         if (pct >= 0.999) {
@@ -566,12 +589,12 @@ async function uploadFiles(){
         } else {
           const overall = total ? (done + f.size * pct) * 100 / total : pct * 100;
           bar.style.width = Math.min(99, Math.round(overall)) + '%';
-          setMsg('upMsg', 'Subiendo ' + (i + 1) + '/' + files.length + ' · ' + f.name + ' · ' + Math.round(pct * 100) + '%', true);
+          setMsg('upMsg', 'Subiendo ' + (i + 1) + '/' + prepared.length + ' · ' + f.name + ' · ' + Math.round(pct * 100) + '%', true);
         }
       });
       done += f.size;
       bar.style.width = (total ? Math.round(done * 100 / total) : 100) + '%';
-      setMsg('upMsg', 'Guardado ' + (i + 1) + '/' + files.length + '.', true);
+      setMsg('upMsg', 'Guardado ' + (i + 1) + '/' + prepared.length + '.', true);
     } catch (e) {
       setMsg('upMsg', 'Error con ' + f.name + ': ' + e.message, false);
       uploadBusy = false; if (btn) btn.disabled = false;
@@ -579,7 +602,7 @@ async function uploadFiles(){
     }
   }
   bar.style.width = '100%';
-  setMsg('upMsg', 'Subida completada: ' + files.length + ' archivo(s).', true);
+  setMsg('upMsg', 'Subida completada: ' + prepared.length + ' archivo(s).', true);
   input.value = ''; filePicked(input, 'filesInfo');
   loadFiles(); loadStatus();
   uploadBusy = false; if (btn) btn.disabled = false;

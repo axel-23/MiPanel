@@ -178,7 +178,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       <div class="bar"><i id="upBar"></i></div>
       <div class="msg" id="upMsg"></div>
       <div class="files" id="fileList"></div>
-      <div class="hint">Recomendado 480x480. Las animaciones GIF se reproducen en el visor del panel. Si el panel se reinicia al subir archivos, usa una fuente de 5V/2A o un hub alimentado.</div>
+      <div class="hint">Recomendado 480x480. JPG/PNG se reducen a 480 px y se convierten a un formato compatible al subirlos; los GIF se mantienen animados. Si el panel se reinicia al subir archivos, usa una fuente de 5V/2A o un hub alimentado.</div>
     </section>
   </section>
 
