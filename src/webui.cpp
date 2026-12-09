@@ -445,7 +445,8 @@ static void handleUpload() {
       }
       f.close();
     }
-    displaySetBacklight(true);
+    // Restaurar el brillo configurado (no solo encender al 100 %).
+    displaySetBrightness(displayGetBrightness());
     s_uploadOk = ok;
     if (ok) {
       s_lastUploadError = "";
