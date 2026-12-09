@@ -4,6 +4,19 @@ Todos los cambios relevantes de MiPanel se documentan aqui.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/)
 y versionado [SemVer](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Added
+
+- Feedback de conexion en la pantalla WiFi del panel: al conectar aparece un panel verde con check, red, IP y senal; la contrasena se limpia y el teclado se oculta.
+- Boton "Olvidar red" en la pantalla WiFi del panel para borrar las credenciales guardadas.
+
+### Fixed
+
+- La tecla con el icono de teclado no hacia nada: ahora oculta el teclado; se vuelve a mostrar al tocar la contrasena.
+- La tecla de confirmacion del teclado WiFi ahora inicia la conexion.
+- Si la conexion WiFi falla, tras 20 s se muestra un mensaje rojo y se conserva la contrasena para corregirla.
+
 ## [1.3.0] - 2026-12-08
 
 ### Added

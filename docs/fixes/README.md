@@ -15,6 +15,7 @@ Notas tecnicas de los bugs corregidos durante el desarrollo. Cada una se anadio 
 | Tearing al subir imagenes | `fix/upload-tearing` | [upload-tearing.md](upload-tearing.md) |
 | Limite y archivos grandes | `fix/upload-limit` | [upload-limit.md](upload-limit.md) |
 | Brillo PWM se apagaba por debajo del 100 % | `fix/backlight-600hz` | [backlight-600hz.md](backlight-600hz.md) |
+| Teclado WiFi sin feedback y tecla inutil | `fix/wifi-connect-feedback` | [wifi-keyboard-feedback.md](wifi-keyboard-feedback.md) |
 | Decimales del clima (`f°`) | `fix/weather-format` | [weather-format.md](weather-format.md) |
 
 Las correcciones de codigo ya estan integradas en `main`; estas ramas dejan constancia del diagnostico, la solucion y las pruebas realizadas.
