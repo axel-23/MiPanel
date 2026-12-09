@@ -116,6 +116,8 @@ En **Windows** se sigue usando el `COMx` que asigne el sistema. `pio device moni
 
 La placa mantiene el AP de configuracion y se conecta automaticamente a la red guardada (AP+STA), incluso tras un OTA o si el router tarda en arrancar. Si la conexion falla, reintenta con espera creciente (20 s, 40 s... hasta 5 min) y **pausa los intentos mientras hay un cliente conectado al AP**, para que la web de configuracion no se corte. Al guardar una red, la conexion se intenta de inmediato.
 
+En el teclado tactil, la tecla con el icono de teclado oculta el teclado (toca la contrasena para mostrarlo) y la tecla de confirmacion inicia la conexion. Al conectar se muestra un panel verde con la red, la IP y la senal; la contrasena se limpia y el teclado se oculta. **Olvidar red** borra las credenciales guardadas.
+
 > Al buscar redes, la radio recorre canales y el AP puede perder la conexion unos segundos. La pantalla y la web esperan y reintentan solas; las redes encontradas se guardan en cache hasta 2 min para no repetir el corte.
 
 ## Panel web

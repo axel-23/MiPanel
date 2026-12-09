@@ -1,7 +1,7 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-08**<br>
-Rama activa: **`main`** (release 1.3.0)<br>
+Rama activa: **`main`** (incluye cambios posteriores a 1.3.0)<br>
 Version estable: **1.3.0** (tag `v1.3.0`)<br>
 Version anterior: **v1.2.0**
 
@@ -101,6 +101,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Scrollbars web con estilo Aurora (Chromium/WebKit y Firefox).
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
+- [x] Pantalla WiFi del panel: feedback de conexion con panel de exito, tecla de teclado funcional, tecla de confirmacion para conectar y boton Olvidar red.
 
 ## Pendiente
 
@@ -124,6 +125,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Definir version del siguiente release: 1.3.0.
 - [x] Verificar en placa el paquete de mejoras (brillo 600 Hz, escaneo WiFi, PNG grandes, conversion de subidas).
 - [x] Crear tag `v1.3.0`.
+- [ ] Decidir version del siguiente release (1.3.1) para los fixes posteriores a 1.3.0.
 
 ## Fuera de alcance
 
@@ -141,4 +143,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.3.0 cerrada. Opcional: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.3.0 cerrada; hay fixes posteriores sin tag (pantalla WiFi). Siguiente: decidir 1.3.1. Opcional: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
