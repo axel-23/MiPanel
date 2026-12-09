@@ -6,6 +6,7 @@
 #include <Touch_GT911.h>
 #include <esp_heap_caps.h>
 #include <esp_system.h>
+#include <math.h>
 #include <string.h>
 
 #include "config.h"
@@ -23,8 +24,12 @@
 /* ---------------- display ---------------- */
 #define GFX_BL_PIN 38
 #define BL_LEDC_CH 7
-#define BL_LEDC_FREQ 5000
+#define BL_LEDC_FREQ 600
 #define BL_LEDC_RES 8
+// Por debajo de este porcentaje el PWM deja de ser fiable en este lote.
+// Los demos del fabricante arrancan a 600 Hz con duty 150 (~58 %), que en
+// nuestra curva perceptual equivale a ~40 %.
+#define BL_PWM_FLOOR 40
 Arduino_ESP32RGBPanel* bus = new Arduino_ESP32RGBPanel(
     39 /* CS */, 48 /* SCK */, 47 /* SDA */,
     18 /* DE */, 17 /* VSYNC */, 16 /* HSYNC */, 21 /* PCLK */,
@@ -51,17 +56,39 @@ void displayDrawBitmap(int x, int y, int w, int h, const uint16_t* data) {
 uint32_t displayFrameCount() { return s_frameDone; }
 
 static uint8_t s_brightness = 100;
+static uint8_t s_dimAlpha = 0;
 static lv_obj_t* s_dimOverlay = nullptr;
+
+static uint8_t brightnessDuty(uint8_t percent) {
+  if (percent == 0) return 0;
+  // Curva perceptual: 70 % -> ~81 % de duty; 40 % -> ~58 %, el minimo que
+  // mantienen los demos del fabricante a 600 Hz.
+  return (uint8_t)(255.0f * powf((float)percent / 100.0f, 0.6f) + 0.5f);
+}
 
 void displaySetBrightness(uint8_t percent) {
   if (percent > 100) percent = 100;
   s_brightness = percent;
+
+  uint8_t duty;
+  uint8_t alpha;
+  if (percent >= BL_PWM_FLOOR) {
+    // PWM real: la retroiluminacion acompana al slider.
+    duty = brightnessDuty(percent);
+    alpha = 0;
+  } else {
+    // Por debajo del minimo fiable el PWM se queda en el suelo y el resto se
+    // atenua con el overlay. Los GIF se atenuan en su volcado directo con LUT.
+    duty = brightnessDuty(BL_PWM_FLOOR);
+    float t = powf((float)percent / 100.0f, 0.6f);
+    float tFloor = powf((float)BL_PWM_FLOOR / 100.0f, 0.6f);
+    alpha = (uint8_t)(255.0f * (1.0f - t / tFloor) + 0.5f);
+  }
+
+  ledcWrite(BL_LEDC_CH, duty);
+  s_dimAlpha = alpha;
   if (s_dimOverlay) {
-    // Brillo por overlay: este lote del 4848S040 no admite dimming PWM fiable
-    // (se apaga a partir de ~81 % de duty). La luz queda al 100 % y se oscurece
-    // el contenido, incluidos los GIF cuando se pintan via LVGL.
-    uint8_t opa = (uint8_t)(((uint32_t)(100 - percent) * 255 + 50) / 100);
-    lv_obj_set_style_bg_opa(s_dimOverlay, opa, 0);
+    lv_obj_set_style_bg_opa(s_dimOverlay, alpha, 0);
     lv_obj_invalidate(s_dimOverlay);
   }
 }
@@ -71,6 +98,7 @@ void displaySetBacklight(bool on) {
 }
 
 uint8_t displayGetBrightness() { return s_brightness; }
+uint8_t displayGetDimAlpha() { return s_dimAlpha; }
 
 /* ---------------- touch ---------------- */
 Touch_GT911 ts(TOUCH_SDA, TOUCH_SCL, TOUCH_INT, TOUCH_RST, SCREEN_W, SCREEN_H);

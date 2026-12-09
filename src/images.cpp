@@ -46,7 +46,7 @@ static uint16_t*   s_dimBuf = nullptr;
 static uint16_t    s_dimR[32];
 static uint16_t    s_dimG[64];
 static uint16_t    s_dimB[32];
-static uint8_t     s_dimPercent = 0xFF;
+static uint8_t     s_dimAlpha = 0xFF;
 static const uint16_t CANVAS_BG565 = 0x0862; // 0x0B0F14 en RGB565
 
 volatile int g_gifDbgHasT = -1, g_gifDbgTrans = -1, g_gifDbgBg = -1, g_gifDbgDisp = -1;
@@ -131,8 +131,11 @@ static void pngDrawCB(PNGDRAW* pDraw) {
 static void gifBlitToPanel() {
   if (!s_canvasBuf) return;
   const uint16_t* src = s_canvasBuf;
-  uint8_t br = displayGetBrightness();
-  if (br < 100) {
+  // El GIF se vuelca directo al panel y no pasa por el overlay de LVGL, asi que
+  // solo se atenua cuando el overlay esta activo (brillo < BL_PWM_FLOOR). Con
+  // PWM real la retroiluminacion ya lo oscurece y no hay que tocar el buffer.
+  uint8_t dim = displayGetDimAlpha();
+  if (dim > 0) {
     // Antes se repintaba via LVGL (temblor). Ahora se atenua el buffer con
     // tablas pequenas en RAM interna y se sigue volcando directo entre VSYNC.
     if (!s_dimBuf) {
@@ -143,12 +146,12 @@ static void gifBlitToPanel() {
       if (s_canvas) lv_obj_invalidate(s_canvas);
       return;
     }
-    if (s_dimPercent != br) {
-      uint32_t factor = (uint32_t)br * 256 / 100;
+    if (s_dimAlpha != dim) {
+      uint32_t factor = 255 - dim;
       for (int i = 0; i < 32; i++) s_dimR[i] = (uint16_t)((((uint32_t)i * factor) >> 8) << 11);
       for (int i = 0; i < 64; i++) s_dimG[i] = (uint16_t)((((uint32_t)i * factor) >> 8) << 5);
       for (int i = 0; i < 32; i++) s_dimB[i] = (uint16_t)(((uint32_t)i * factor) >> 8);
-      s_dimPercent = br;
+      s_dimAlpha = dim;
     }
     // Solo se atenua la zona que se va a volcar: 380 filas con barras visibles,
     // 480 si estan ocultas.
