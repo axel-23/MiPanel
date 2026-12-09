@@ -340,3 +340,8 @@ String wifiSavedSsid() {
   if (WiFi.status() == WL_CONNECTED) return WiFi.SSID();
   return String("");
 }
+
+String wifiConnectedSsid() {
+  if (WiFi.status() == WL_CONNECTED) return WiFi.SSID();
+  return String("");
+}

@@ -146,11 +146,19 @@ static lv_obj_t* wifiList = nullptr;
 static lv_obj_t* wifiPass = nullptr;
 static lv_obj_t* wifiKb = nullptr;
 static lv_obj_t* wifiSelected = nullptr;
+static lv_obj_t* wifiConnectBtn = nullptr;
+static lv_obj_t* wifiSuccess = nullptr;
+static lv_obj_t* wifiSuccessDetail = nullptr;
 static String    s_selSsid;
 static String    s_scanSsid[16];
 static int       s_scanCount = 0;
 static bool      s_scanPolling = false;
 static uint32_t  s_statusHoldUntil = 0;
+
+enum WifiUiState { WIFI_UI_IDLE, WIFI_UI_CONNECTING, WIFI_UI_SUCCESS, WIFI_UI_ERROR };
+static WifiUiState s_wifiUiState = WIFI_UI_IDLE;
+static uint32_t    s_wifiConnectAt = 0;
+static String      s_wifiPendingSsid;
 
 static lv_obj_t* toast = nullptr;
 static uint32_t  toastUntil = 0;
@@ -379,8 +387,37 @@ static void cbOpenFirst(lv_event_t*) {
   uiOpenViewer(imagesCurrent() >= 0 ? imagesCurrent() : 0);
 }
 
+static void wifiSetStatus(const char* text, uint32_t color) {
+  if (!wifiStatus) return;
+  lv_label_set_text(wifiStatus, text);
+  lv_obj_set_style_text_color(wifiStatus, lv_color_hex(color), 0);
+}
+
+static void wifiSetConnectBtn(const char* text, bool disabled) {
+  if (!wifiConnectBtn) return;
+  lv_obj_t* l = lv_obj_get_child(wifiConnectBtn, 0);
+  if (l) lv_label_set_text(l, text);
+  if (disabled) lv_obj_add_state(wifiConnectBtn, LV_STATE_DISABLED);
+  else lv_obj_clear_state(wifiConnectBtn, LV_STATE_DISABLED);
+}
+
+static void wifiShowSuccess() {
+  if (wifiKb) lv_obj_add_flag(wifiKb, LV_OBJ_FLAG_HIDDEN);
+  if (wifiSuccess) {
+    lv_obj_clear_flag(wifiSuccess, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(wifiSuccess);
+  }
+  if (wifiPass) lv_textarea_set_text(wifiPass, "");
+  if (wifiSuccessDetail) {
+    String ssid = s_wifiPendingSsid.length() ? s_wifiPendingSsid : wifiSavedSsid();
+    lv_label_set_text_fmt(wifiSuccessDetail, "%s\nIP %s  -  %d dBm",
+                          ssid.c_str(), g_wifi.ip.c_str(), (int)g_wifi.rssi);
+  }
+}
+
 static void wifiShowKeyboard() {
   if (!wifiKb || !wifiPass) return;
+  if (wifiSuccess) lv_obj_add_flag(wifiSuccess, LV_OBJ_FLAG_HIDDEN);
   lv_obj_clear_flag(wifiKb, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(wifiKb);
   lv_keyboard_set_textarea(wifiKb, wifiPass);
@@ -389,25 +426,72 @@ static void wifiShowKeyboard() {
   lv_obj_invalidate(wifiKb);
 }
 
-static void cbWifiPass(lv_event_t*) { wifiShowKeyboard(); }
+static void cbWifiPass(lv_event_t*) {
+  if (s_wifiUiState == WIFI_UI_SUCCESS) {
+    s_wifiUiState = WIFI_UI_IDLE;
+    wifiSetConnectBtn("Conectar", false);
+    wifiSetStatus("Escribe la contrasena de la nueva red.", C_MUTED);
+    s_statusHoldUntil = millis() + 3000;
+  }
+  wifiShowKeyboard();
+}
 
 static void cbWifiNet(lv_event_t* e) {
   int idx = (int)(intptr_t)lv_event_get_user_data(e);
   if (idx < 0 || idx >= s_scanCount) return;
   s_selSsid = s_scanSsid[idx];
+  s_wifiUiState = WIFI_UI_IDLE;
+  s_wifiPendingSsid = s_selSsid;
   if (wifiSelected) lv_label_set_text_fmt(wifiSelected, "Red: %s", s_selSsid.c_str());
   if (wifiPass) lv_textarea_set_text(wifiPass, "");
+  wifiSetConnectBtn("Conectar", false);
+  wifiSetStatus((String("Red: ") + s_selSsid + "\nEscribe la contrasena.").c_str(), C_MUTED);
+  s_statusHoldUntil = millis() + 4000;
   wifiShowKeyboard();
 }
 
 static void cbWifiScan(lv_event_t*);
 
 static void cbWifiConnect(lv_event_t*) {
+  if (s_wifiUiState == WIFI_UI_CONNECTING) return;
   if (s_selSsid.length() == 0) { uiToast("Elige una red"); return; }
   String pass = wifiPass ? String(lv_textarea_get_text(wifiPass)) : String();
-  wifiConnect(s_selSsid, pass, true);
-  if (wifiStatus) lv_label_set_text(wifiStatus, "Conectando...");
+  s_wifiPendingSsid = s_selSsid;
+  s_wifiUiState = WIFI_UI_CONNECTING;
+  s_wifiConnectAt = millis();
+  if (wifiSuccess) lv_obj_add_flag(wifiSuccess, LV_OBJ_FLAG_HIDDEN);
+  wifiSetConnectBtn("Conectando...", true);
+  wifiSetStatus((String("Conectando a ") + s_selSsid + "...").c_str(), C_YELLOW);
   uiToast("Conectando WiFi...");
+  if (!wifiConnect(s_selSsid, pass, true)) {
+    s_wifiUiState = WIFI_UI_ERROR;
+    wifiSetConnectBtn("Conectar", false);
+    wifiSetStatus("No se pudo iniciar la conexion.", C_RED);
+  }
+}
+
+static void cbWifiKbCancel(lv_event_t*) {
+  // La tecla con el icono de teclado de LVGL emite CANCEL; aqui la usamos
+  // para ocultar el teclado. Se vuelve a mostrar al tocar la contrasena.
+  if (wifiKb) lv_obj_add_flag(wifiKb, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void cbWifiKbReady(lv_event_t*) {
+  cbWifiConnect(nullptr);
+}
+
+static void cbWifiForget(lv_event_t*) {
+  wifiForget();
+  s_wifiUiState = WIFI_UI_IDLE;
+  s_wifiPendingSsid = "";
+  s_selSsid = "";
+  if (wifiSelected) lv_label_set_text(wifiSelected, "Red: --");
+  if (wifiPass) lv_textarea_set_text(wifiPass, "");
+  if (wifiSuccess) lv_obj_add_flag(wifiSuccess, LV_OBJ_FLAG_HIDDEN);
+  wifiSetConnectBtn("Conectar", false);
+  wifiSetStatus("Red olvidada. Elige una red y escribe la contrasena.", C_MUTED);
+  s_statusHoldUntil = millis() + 4000;
+  wifiShowKeyboard();
 }
 
 static void cbWifiClose(lv_event_t*) {
@@ -1052,10 +1136,62 @@ static void cbViewerTap(lv_event_t*) {
 
 static void wifiUpdateStatus() {
   if (!wifiStatus) return;
-  lv_label_set_text_fmt(wifiStatus, "WiFi: %s  IP %s\nAP: %s   http://192.168.4.1",
-                        g_wifi.connected ? wifiSavedSsid().c_str() : "sin conectar",
-                        g_wifi.connected ? g_wifi.ip.c_str() : "0.0.0.0",
-                        wifiApSsid().c_str());
+
+  if (s_wifiUiState == WIFI_UI_CONNECTING) {
+    wifiSetStatus((String("Conectando a ") + s_wifiPendingSsid + "...").c_str(), C_YELLOW);
+    return;
+  }
+
+  if (s_wifiUiState == WIFI_UI_SUCCESS) {
+    if (!g_wifi.connected) {
+      s_wifiUiState = WIFI_UI_IDLE;
+      wifiSetConnectBtn("Conectar", false);
+      if (wifiSuccess) lv_obj_add_flag(wifiSuccess, LV_OBJ_FLAG_HIDDEN);
+      wifiShowKeyboard();
+    } else {
+      wifiSetStatus((String("WiFi: ") + wifiSavedSsid() + "  IP " + g_wifi.ip +
+                     "\nAP: " + wifiApSsid() + "   http://192.168.4.1").c_str(),
+                    C_GREEN);
+      return;
+    }
+  }
+
+  if (s_wifiUiState == WIFI_UI_ERROR) {
+    wifiSetStatus("No se pudo conectar.\nRevisa la contrasena.", C_RED);
+    return;
+  }
+
+  if (g_wifi.connected) {
+    wifiSetStatus((String("WiFi: ") + wifiSavedSsid() + "  IP " + g_wifi.ip +
+                   "\nAP: " + wifiApSsid() + "   http://192.168.4.1").c_str(),
+                  C_GREEN);
+  } else {
+    wifiSetStatus((String("WiFi: sin conectar  IP 0.0.0.0\nAP: ") + wifiApSsid() +
+                   "   http://192.168.4.1").c_str(),
+                  C_MUTED);
+  }
+}
+
+static void wifiConnectTick() {
+  if (s_wifiUiState != WIFI_UI_CONNECTING) return;
+
+  if (g_wifi.connected && wifiConnectedSsid() == s_wifiPendingSsid) {
+    s_wifiUiState = WIFI_UI_SUCCESS;
+    wifiSetConnectBtn("Conectado", true);
+    wifiShowSuccess();
+    wifiUpdateStatus();
+    s_statusHoldUntil = 0;
+    return;
+  }
+
+  if (millis() - s_wifiConnectAt >= 20000UL) {
+    s_wifiUiState = WIFI_UI_ERROR;
+    wifiSetConnectBtn("Conectar", false);
+    if (wifiPass) lv_textarea_set_cursor_pos(wifiPass, LV_TEXTAREA_CURSOR_LAST);
+    wifiShowKeyboard();
+    wifiUpdateStatus();
+    s_statusHoldUntil = 0;
+  }
 }
 
 static void wifiListFill(int n) {
@@ -1093,18 +1229,18 @@ static void wifiStartScan(bool force) {
   s_scanCount = 0;
   if (!force && wifiScanCacheFresh(15000)) {
     wifiListFill(wifiScanCachedCount());
-    if (wifiStatus) lv_label_set_text_fmt(wifiStatus, "%d redes encontradas. Toca una y escribe la clave.", s_scanCount);
+    wifiSetStatus((String(s_scanCount) + " redes encontradas. Toca una y escribe la clave.").c_str(), C_MUTED);
     s_statusHoldUntil = millis() + 4000;
     return;
   }
-  if (wifiStatus) lv_label_set_text(wifiStatus, "Buscando redes...");
+  wifiSetStatus("Buscando redes...", C_MUTED);
   if (wifiScanState() == MP_WIFI_SCAN_RUNNING) {
     // Ya hay un escaneo en curso (por ejemplo, abierto desde la web).
     s_scanPolling = true;
   } else if (wifiScanStart()) {
     s_scanPolling = true;
-  } else if (wifiStatus) {
-    lv_label_set_text(wifiStatus, "No se pudo buscar. Pulsa Buscar de nuevo.");
+  } else {
+    wifiSetStatus("No se pudo buscar. Pulsa Buscar de nuevo.", C_RED);
   }
 }
 
@@ -1114,16 +1250,17 @@ static void wifiScanTick() {
   if (st == MP_WIFI_SCAN_RUNNING) return;
   s_scanPolling = false;
   if (st != MP_WIFI_SCAN_DONE) {
-    if (wifiStatus) lv_label_set_text(wifiStatus, "Error al buscar redes. Pulsa Buscar.");
+    wifiSetStatus("Error al buscar redes. Pulsa Buscar.", C_RED);
     s_statusHoldUntil = millis() + 4000;
     return;
   }
   wifiListFill(wifiScanCachedCount());
-  if (wifiStatus) {
-    if (s_scanCount == 0) lv_label_set_text(wifiStatus, "No se encontraron redes. Pulsa Buscar.");
-    else lv_label_set_text_fmt(wifiStatus, "%d redes encontradas. Toca una y escribe la clave.", s_scanCount);
-    s_statusHoldUntil = millis() + 4000;
+  if (s_scanCount == 0) {
+    wifiSetStatus("No se encontraron redes. Pulsa Buscar.", C_MUTED);
+  } else {
+    wifiSetStatus((String(s_scanCount) + " redes encontradas. Toca una y escribe la clave.").c_str(), C_MUTED);
   }
+  s_statusHoldUntil = millis() + 4000;
 }
 
 static void cbWifiScan(lv_event_t*) { wifiStartScan(true); }
@@ -1154,7 +1291,9 @@ static void buildWifiScreen() {
   lv_obj_set_scroll_dir(wifiList, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(wifiList, LV_SCROLLBAR_MODE_AUTO);
 
-  wifiSelected = mkLabel(scrWifi, "Red: --", &lv_font_montserrat_14, C_MUTED, 16, 230, 448, 20);
+  wifiSelected = mkLabel(scrWifi, "Red: --", &lv_font_montserrat_14, C_MUTED, 16, 230, 300, 20);
+  lv_label_set_long_mode(wifiSelected, LV_LABEL_LONG_DOT);
+  mkButton(scrWifi, "Olvidar red", 324, 226, 140, 26, cbWifiForget, nullptr);
   wifiPass = lv_textarea_create(scrWifi);
   lv_obj_set_pos(wifiPass, 16, 254);
   lv_obj_set_size(wifiPass, 300, 36);
@@ -1170,7 +1309,7 @@ static void buildWifiScreen() {
   lv_obj_add_event_cb(wifiPass, cbWifiPass, LV_EVENT_CLICKED, nullptr);
   lv_obj_add_event_cb(wifiPass, cbWifiPass, LV_EVENT_FOCUSED, nullptr);
 
-  mkButton(scrWifi, "Conectar", 324, 254, 140, 36, cbWifiConnect, nullptr, true);
+  wifiConnectBtn = mkButton(scrWifi, "Conectar", 324, 254, 140, 36, cbWifiConnect, nullptr, true);
 
   wifiKb = lv_keyboard_create(scrWifi);
   lv_obj_set_size(wifiKb, 480, 180);
@@ -1187,6 +1326,18 @@ static void buildWifiScreen() {
   lv_obj_set_style_radius(wifiKb, 6, LV_PART_ITEMS);
   lv_obj_set_style_bg_color(wifiKb, lv_color_hex(C_ACCENT), LV_PART_ITEMS | LV_STATE_CHECKED);
   lv_obj_set_style_text_color(wifiKb, lv_color_hex(0x06222A), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_add_event_cb(wifiKb, cbWifiKbCancel, LV_EVENT_CANCEL, nullptr);
+  lv_obj_add_event_cb(wifiKb, cbWifiKbReady, LV_EVENT_READY, nullptr);
+
+  // Panel de exito: ocupa el sitio del teclado cuando la conexion termina.
+  wifiSuccess = mkPanel(scrWifi, 16, 300, 448, 164, C_PANEL, 14);
+  lv_obj_set_style_border_color(wifiSuccess, lv_color_hex(C_GREEN), 0);
+  lv_obj_add_flag(wifiSuccess, LV_OBJ_FLAG_HIDDEN);
+  mkLabel(wifiSuccess, LV_SYMBOL_OK, &lv_font_montserrat_48, C_GREEN, 0, 10, 448, 52, LV_TEXT_ALIGN_CENTER);
+  mkLabel(wifiSuccess, "WiFi conectado", &lv_font_montserrat_20, C_GREEN, 0, 62, 448, 26, LV_TEXT_ALIGN_CENTER);
+  wifiSuccessDetail = mkLabel(wifiSuccess, "", &lv_font_montserrat_16, C_TEXT, 0, 92, 448, 44, LV_TEXT_ALIGN_CENTER);
+  mkLabel(wifiSuccess, "Toca la contrasena para cambiar de red", &lv_font_montserrat_12, C_MUTED, 0, 140, 448, 18, LV_TEXT_ALIGN_CENTER);
+
   wifiShowKeyboard();
 }
 
@@ -1552,9 +1703,13 @@ void uiShowWifi() {
   imagesClose();
   lv_scr_load(scrWifi);
   lv_refr_now(NULL);
-  wifiUpdateStatus();
   wifiStartScan(false);
-  wifiShowKeyboard();
+  wifiUpdateStatus();
+  if (s_wifiUiState == WIFI_UI_SUCCESS && g_wifi.connected) {
+    wifiShowSuccess();
+  } else {
+    wifiShowKeyboard();
+  }
 }
 
 static void showPage(int n, bool fromRotation) {
@@ -1728,8 +1883,12 @@ void uiLoop() {
   }
 
   if (scrWifi && lv_scr_act() == scrWifi) {
-    if (wifiKb) lv_obj_clear_flag(wifiKb, LV_OBJ_FLAG_HIDDEN);
     wifiScanTick();
+    static uint32_t lastWifiTick = 0;
+    if (millis() - lastWifiTick >= 500) {
+      lastWifiTick = millis();
+      wifiConnectTick();
+    }
     static uint32_t lastWifiStatus = 0;
     if (!s_scanPolling && millis() >= s_statusHoldUntil && millis() - lastWifiStatus >= 1000) {
       lastWifiStatus = millis();
