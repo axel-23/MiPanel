@@ -32,14 +32,14 @@ El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler(
 
 ## Modulos
 
-- `main.cpp`: inicializacion de hardware, LVGL, callback de frame del panel y blit directo.
-- `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/Ajustes), visor, teclado WiFi e iconos.
+- `main.cpp`: inicializacion de hardware, LVGL, brillo por overlay, captura del framebuffer y blit directo.
+- `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/Ajustes), visor, teclado WiFi, slider de brillo e iconos.
 - `net_weather.*`: Open-Meteo, geocoding y mapeo de codigos WMO.
 - `net_crypto.*`: CoinGecko simple price, historico `market_chart`, volumen y cache.
-- `images.*`: escaneo de LittleFS, JPEG/PNG/GIF, canvas LVGL y composicion GIF.
-- `webui.*`: servidor HTTP, config, estado, historial, tema, geocode, upload, delete, show, screenshot, WiFi y OTA.
+- `images.*`: escaneo de LittleFS, JPEG/PNG/GIF, escalado, canvas LVGL y composicion GIF.
+- `webui.*`: servidor HTTP, config, estado, historial, tema, brillo, escaneo WiFi, geocode, upload, delete, show, screenshot y OTA.
 - `webui_html.h` / `webui_css.h` / `webui_js.h`: panel Aurora separado, servido como `/`, `/style.css` y `/app.js`.
-- `wifi_manager.*`: AP+STA, credenciales, escaneo y fallback al driver.
+- `wifi_manager.*`: AP+STA, credenciales, escaneo asincrono con cache y reintentos con espera creciente.
 - `app_config.*`: modelo de configuracion y persistencia JSON.
 - `util.*`: formato de dinero/fecha/bytes, acentos y saneado de nombres.
 - `screenshot.*`: captura BMP 24-bit del framebuffer.

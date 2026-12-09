@@ -1,9 +1,9 @@
 # Estado y pendientes
 
-Ultima actualizacion: **2026-12-06**  
-Rama activa: **`main`** (release 1.2.0)  
-Version actual: **1.2.0** (tag `v1.2.0`)  
-Version estable anterior: **v1.1.0**
+Ultima actualizacion: **2026-12-08**<br>
+Rama activa: **`main`** (incluye cambios posteriores a 1.2.0)<br>
+Version estable: **1.2.0** (tag `v1.2.0`)<br>
+Version anterior: **v1.1.0**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
 publicados vive en [CHANGELOG.md](../CHANGELOG.md); las decisiones tecnicas,
@@ -121,6 +121,8 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Actualizar capturas y documentacion final.
 - [x] Merge de `feat/ui-aurora` a `main`.
 - [x] Crear tag `v1.2.0`.
+- [ ] Definir version del siguiente release para los cambios posteriores a 1.2.0.
+- [ ] Verificar en placa el paquete de mejoras posterior a 1.2.0 (brillo, escaneo WiFi, PNG grandes, conversion de subidas).
 
 ## Fuera de alcance
 

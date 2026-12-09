@@ -2,7 +2,7 @@
 
 Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima, criptomonedas y galeria de imagenes.
 
-Version actual: **1.2.0** (Aurora UI).
+Version estable: **1.2.0** (Aurora UI). `main` incluye cambios posteriores sin tag; el detalle esta en `CHANGELOG.md` [Unreleased].
 
 > Estado actual y pendientes: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -173,7 +173,7 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/close` | cerrar visor |
 | GET | `/api/next` / `/api/prev` | siguiente / anterior imagen |
 | GET | `/api/tab?n=0..3` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes); `&r=0..3` fija el rango de la grafica |
-| GET | `/api/theme?light=0|1` | cambiar el tema de la pantalla (persistente) |
+| GET | `/api/theme?light=0/1` | cambiar el tema de la pantalla (persistente) |
 | GET | `/api/history?id=...&r=0..3` | historico de precio y volumen (64 puntos) para la web |
 | GET | `/api/screenshot` | generar captura en PSRAM (sin escribir flash) |
 | GET | `/api/brightness?v=5..100[&save=1]` | cambiar el brillo; `save=1` lo persiste |

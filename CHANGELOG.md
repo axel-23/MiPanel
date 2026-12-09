@@ -30,9 +30,12 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - En Imagenes (web y pantalla), el tamano de cada archivo va en una columna fija y queda alineado aunque cambie el nombre.
 - Brillo: en este lote el dimming PWM se apaga por debajo del 100 %; ahora la luz queda al 100 % y el contenido se atenua con un overlay LVGL (incluye GIF), con slider fino en el panel (track 6 px, knob 12 px).
 - Temblor al reproducir GIF con brillo <100: se repintaban via LVGL sin VSYNC. Ahora se atenuan en el volcado directo con tablas R/G/B en RAM interna y se mantiene la sincronizacion VSYNC.
-- PNG de 1920 px y JPG progresivo fallaban con "Error al decodificar": PNGdec se limita ahora a 1920 px con escalado, y la web convierte JPG/PNG a 480 px baseline/no entrelazado al subirlos (JPEGDEC no decodifica progresivos).
+- PNG de 1920 px y JPG progresivo fallaban con "Error al decodificar": PNGdec admite ahora hasta 1920 px, incluido RGBA, con escalado; la web convierte JPG/PNG a 480 px baseline/no entrelazado al subirlos (JPEGDEC no decodifica progresivos).
 - `diamond.gif` y `minecraftdiamond.gif` (594x594) fallaban con "Error al decodificar": AnimatedGIF limitaba el ancho a 480 px. Ahora admite hasta 2048 px y se registra el codigo de error del decoder.
 - Las franjas superior/inferior del GIF se quedaban congeladas al ocultarse los controles del visor; ahora se vuelca el canvas completo. La captura de pantalla lee el framebuffer real del panel e incluye los GIF.
+- La cache del escaneo WiFi se escribe desde la tarea de escaneo y se lee desde UI/web: ahora esta protegida con mutex y la tarea usa 8 KB de pila.
+- JPEG grandes se escalan en potencias de 2 para caber en 480x480 en lugar de recortarse por el centro.
+- El slider de brillo de la web usa pasos de 1 % para coincidir con el valor real de la placa.
 
 ### Changed
 
