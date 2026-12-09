@@ -32,7 +32,7 @@ El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler(
 
 ## Modulos
 
-- `main.cpp`: inicializacion de hardware, LVGL, brillo por overlay, captura del framebuffer y blit directo.
+- `main.cpp`: inicializacion de hardware, LVGL, brillo por PWM + overlay, captura del framebuffer y blit directo.
 - `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/Ajustes), visor, teclado WiFi, slider de brillo e iconos.
 - `net_weather.*`: Open-Meteo, geocoding y mapeo de codigos WMO.
 - `net_crypto.*`: CoinGecko simple price, historico `market_chart`, volumen y cache.
@@ -54,6 +54,17 @@ El panel RGB de Arduino_GFX usa **un solo framebuffer en PSRAM** y el LCD lo esc
 - La copia espera al callback `on_frame_trans_done` del LCD (VSYNC) y solo escribe la zona visible entre las barras del visor (y=44..423).
 - Las barras superior/inferior son opacas para no mostrar el frame anterior.
 - `Arduino_GFX` esta parcheado en `lib/Arduino_GFX` con `setFrameDoneCallback()`.
+
+## Brillo
+
+GPIO 38 se controla con LEDC a **600 Hz** y 8 bits, la frecuencia que usan los
+demos del fabricante. De 100 % a 40 % el slider mueve el PWM real con una curva
+perceptual (`p^0.6`); por debajo del 40 % el PWM se queda en su suelo (~58 % de
+duty) y el contenido se oscurece con un overlay negro en `lv_layer_top()`.
+
+Los GIF se vuelcan directo al panel, sin pasar por LVGL, asi que cuando el
+overlay esta activo se atenuan con LUTs R/G/B calculadas a partir del alfa del
+overlay. Al subir imagenes la luz se apaga y se restaura el brillo configurado.
 
 ## Subida de imagenes
 

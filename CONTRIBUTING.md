@@ -2,36 +2,40 @@
 
 ## Modelo de ramas
 
-- `main`: solo versiones estables y etiquetadas.
-- `dev`: integracion continua de features y fixes.
+- `main`: versiones estables. Solo recibe merges, nunca commits directos.
 - `feat/<scope>`: nuevas funcionalidades.
 - `fix/<scope>`: correcciones de bugs.
 - `docs/<scope>`: documentacion.
 - `refactor/<scope>`: cambios internos sin cambiar comportamiento.
-- `chore/<scope>`: build, dependencias, tooling.
+- `chore/<scope>`: build, dependencias, versiones y tooling.
+
+No hay rama `dev`. Cada cambio sale de `main`, se integra con `merge --no-ff`
+y la rama se borra cuando ya esta en `main`.
 
 Flujo:
 
 ```bash
-git checkout dev
+git checkout main
 git pull
-git checkout -b feat/nombre-corto
+git checkout -b fix/nombre-corto
 # trabajar
 git add ...
-git commit -m "feat(scope): descripcion"
-git checkout dev
-git merge --no-ff feat/nombre-corto
+git commit -m "fix(scope): descripcion"
+git checkout main
+git merge --no-ff fix/nombre-corto
+git branch -d fix/nombre-corto
 ```
 
 Para publicar:
 
 ```bash
 git checkout main
-git merge --no-ff dev
-git tag -a v1.2.0 -m "MiPanel v1.2.0"
+git merge --no-ff chore/release-1.3.0
+git tag -a v1.3.0 -m "MiPanel v1.3.0"
+git push origin main --tags
 ```
 
-No se hace commit directo a `main`. `dev` solo recibe merges de ramas `feat/`, `fix/`, `docs/`, `refactor/` o `chore/`.
+La documentacion tambien va por `docs/` y se mergea igual que el codigo.
 
 ## Commits
 

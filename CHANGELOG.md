@@ -4,7 +4,7 @@ Todos los cambios relevantes de MiPanel se documentan aqui.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/)
 y versionado [SemVer](https://semver.org/lang/es/).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-08
 
 ### Added
 
@@ -14,7 +14,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Inputs de archivo personalizados en Imagenes y Firmware, con nombre y tamano del archivo elegido.
 - Motivo del ultimo reset en Ajustes (`reset_reason`).
 - Progreso de subida por bytes en Imagenes y Firmware, con estado "Guardando en flash" y botones bloqueados durante la subida.
-- Brillo de pantalla ajustable desde Ajustes del panel y de la web (overlay, persistente).
+- Brillo de pantalla ajustable desde Ajustes del panel y de la web (PWM a 600 Hz + overlay, persistente).
 - Scrollbars del panel web con estilo Aurora (WebKit/Chromium y Firefox).
 
 ### Fixed
@@ -28,8 +28,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Cripto reintentaba CoinGecko cada 3 s si fallaba; ahora respeta el intervalo configurado.
 - Se elimina la captura antigua de LittleFS al arrancar (libera ~691 KB).
 - En Imagenes (web y pantalla), el tamano de cada archivo va en una columna fija y queda alineado aunque cambie el nombre.
-- Brillo: en este lote el dimming PWM se apaga por debajo del 100 %; ahora la luz queda al 100 % y el contenido se atenua con un overlay LVGL (incluye GIF), con slider fino en el panel (track 6 px, knob 12 px).
-- Temblor al reproducir GIF con brillo <100: se repintaban via LVGL sin VSYNC. Ahora se atenuan en el volcado directo con tablas R/G/B en RAM interna y se mantiene la sincronizacion VSYNC.
+- Brillo: los intentos con PWM a 5 kHz y 150 Hz se apagaban en este lote. Ahora la retroiluminacion usa 600 Hz, la frecuencia de los demos del fabricante, con PWM real de 100 % a 40 %; por debajo el PWM se queda en el suelo y el contenido se atenua con un overlay LVGL. Slider fino en el panel (track 6 px, knob 12 px).
+- Temblor al reproducir GIF con brillo <100: se repintaban via LVGL sin VSYNC. Ahora se atenuan en el volcado directo con tablas R/G/B en RAM interna y se mantiene la sincronizacion VSYNC. La LUT sigue el alfa del overlay, no el porcentaje, para no atenuar dos veces cuando el PWM ya actua.
 - PNG de 1920 px y JPG progresivo fallaban con "Error al decodificar": PNGdec admite ahora hasta 1920 px, incluido RGBA, con escalado; la web convierte JPG/PNG a 480 px baseline/no entrelazado al subirlos (JPEGDEC no decodifica progresivos).
 - `diamond.gif` y `minecraftdiamond.gif` (594x594) fallaban con "Error al decodificar": AnimatedGIF limitaba el ancho a 480 px. Ahora admite hasta 2048 px y se registra el codigo de error del decoder.
 - Las franjas superior/inferior del GIF se quedaban congeladas al ocultarse los controles del visor; ahora se vuelca el canvas completo. La captura de pantalla lee el framebuffer real del panel e incluye los GIF.
@@ -41,6 +41,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 - `platformio.ini` ya no fija `upload_port = COM5`; el puerto se detecta solo en Linux y Windows.
 - Compilacion en Linux: `ESP.h` pasa a `Esp.h` (el sistema de archivos distingue mayusculas).
+- Retroiluminacion a 600 Hz con PWM real de 100 % a 40 %; el overlay solo actua por debajo del 40 %.
 
 ## [1.2.0] - 2026-12-06
 

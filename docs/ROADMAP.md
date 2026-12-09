@@ -1,9 +1,9 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-08**<br>
-Rama activa: **`main`** (incluye cambios posteriores a 1.2.0)<br>
-Version estable: **1.2.0** (tag `v1.2.0`)<br>
-Version anterior: **v1.1.0**
+Rama activa: **`main`** (release 1.3.0)<br>
+Version estable: **1.3.0** (tag `v1.3.0`)<br>
+Version anterior: **v1.2.0**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
 publicados vive en [CHANGELOG.md](../CHANGELOG.md); las decisiones tecnicas,
@@ -97,7 +97,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] UI web: inputs de archivo personalizados y selector de monedas populares (max. 5, con orden).
 - [x] Progreso de subida por bytes en imagenes/firmware, con estado de guardado en flash y boton bloqueado.
 - [x] PNG de hasta 1920 px escalado a 480; conversion web de JPG/PNG a 480 px baseline/no entrelazado; GIF atenuados en volcado directo VSYNC.
-- [x] Brillo por overlay LVGL (la retroiluminacion queda al 100 % a 5 kHz; este lote de 4848S040 no admite dimming PWM fiable), slider fino en panel y web, persistente; los GIF se atenuan en el volcado directo con VSYNC (sin temblor).
+- [x] Brillo con PWM real a 600 Hz de 100 % a 40 % (frecuencia de los demos del fabricante) y overlay LVGL por debajo del 40 %, slider fino en panel y web, persistente; los GIF se atenuan en el volcado directo con VSYNC (sin temblor) siguiendo el alfa del overlay.
 - [x] Scrollbars web con estilo Aurora (Chromium/WebKit y Firefox).
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
@@ -117,12 +117,13 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ### Cierre de fase
 
-- [x] Subir version a 1.2.0.
+- [x] Subir version a 1.3.0.
 - [x] Actualizar capturas y documentacion final.
 - [x] Merge de `feat/ui-aurora` a `main`.
 - [x] Crear tag `v1.2.0`.
-- [ ] Definir version del siguiente release para los cambios posteriores a 1.2.0.
-- [ ] Verificar en placa el paquete de mejoras posterior a 1.2.0 (brillo, escaneo WiFi, PNG grandes, conversion de subidas).
+- [x] Definir version del siguiente release: 1.3.0.
+- [x] Verificar en placa el paquete de mejoras (brillo 600 Hz, escaneo WiFi, PNG grandes, conversion de subidas).
+- [x] Crear tag `v1.3.0`.
 
 ## Fuera de alcance
 
@@ -140,4 +141,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.2.0 cerrada. Opcional: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.3.0 cerrada. Opcional: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
