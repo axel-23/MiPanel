@@ -39,3 +39,4 @@ bool     wifiScanCachedSecure(int i);
 
 String wifiApSsid();
 String wifiSavedSsid();
+String wifiConnectedSsid();
