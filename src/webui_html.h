@@ -256,7 +256,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         </div>
         <label style="margin-top:12px">Brillo de pantalla</label>
         <div class="range-row">
-          <input type="range" id="brightness" min="5" max="100" step="5" value="100" oninput="setBrightness(this.value,false)" onchange="setBrightness(this.value,true)">
+          <input type="range" id="brightness" min="5" max="100" step="1" value="100" oninput="setBrightness(this.value,false)" onchange="setBrightness(this.value,true)">
           <span id="brightnessVal">100%</span>
         </div>
         <div class="row" style="margin-top:12px"><button class="btn" onclick="loadStatus()">Actualizar</button><button class="btn danger" onclick="reboot()">Reiniciar</button></div>

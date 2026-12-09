@@ -39,6 +39,14 @@ static int32_t s_cacheRssi[WIFI_SCAN_CACHE_MAX];
 static bool s_cacheSecure[WIFI_SCAN_CACHE_MAX];
 static int s_cacheCount = 0;
 static uint32_t s_cacheAt = 0;
+static SemaphoreHandle_t s_scanMutex = nullptr;
+
+static inline void scanLock() {
+  if (s_scanMutex) xSemaphoreTake(s_scanMutex, portMAX_DELAY);
+}
+static inline void scanUnlock() {
+  if (s_scanMutex) xSemaphoreGive(s_scanMutex);
+}
 
 static void loadCreds() {
   Preferences p;
@@ -92,6 +100,7 @@ static void makeApSsid() {
 }
 
 void wifiBegin() {
+  if (!s_scanMutex) s_scanMutex = xSemaphoreCreateMutex();
   loadCreds();
   WiFi.persistent(true);
   WiFi.mode(WIFI_AP_STA);
@@ -151,13 +160,14 @@ bool wifiScanStart() {
   s_scanQueued = true;
   s_scanQueuedAt = millis() + WIFI_SCAN_QUEUE_MS;
   s_scanState = MP_WIFI_SCAN_RUNNING;
-  s_scanStartedAt = 0;
+  s_scanStartedAt = millis();
   return true;
 }
 
 int wifiScanState() { return s_scanState; }
 
 static void cacheScanResults(int n) {
+  scanLock();
   s_cacheCount = 0;
   for (int i = 0; i < n && s_cacheCount < WIFI_SCAN_CACHE_MAX; i++) {
     String ssid = WiFi.SSID(i);
@@ -183,6 +193,7 @@ static void cacheScanResults(int n) {
     s_cacheCount++;
   }
   s_cacheAt = millis();
+  scanUnlock();
 }
 
 static void wifiScanTask(void*) {
@@ -224,7 +235,7 @@ void wifiScanService() {
     s_scanQueued = false;
     // Tarea propia para que el escaneo bloqueante no pare LVGL ni el servidor
     // web. Da 10 s de margen; scanComplete() en modo async fallaba a los 6 s.
-    if (xTaskCreatePinnedToCore(wifiScanTask, "wifi_scan", 4096, nullptr, 1, nullptr, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCore(wifiScanTask, "wifi_scan", 8192, nullptr, 1, nullptr, 0) != pdPASS) {
       Serial.println("[WIFI] no se pudo crear la tarea de escaneo");
       s_scanState = MP_WIFI_SCAN_FAILED;
       s_apGraceUntil = now + WIFI_AP_GRACE_MS;
@@ -249,21 +260,32 @@ uint32_t wifiScanCacheAge() {
   return s_cacheAt ? (uint32_t)(millis() - s_cacheAt) : 0xFFFFFFFFu;
 }
 
-int wifiScanCachedCount() { return s_cacheCount; }
+int wifiScanCachedCount() {
+  scanLock();
+  int n = s_cacheCount;
+  scanUnlock();
+  return n;
+}
 
 String wifiScanCachedSSID(int i) {
-  if (i < 0 || i >= s_cacheCount) return String();
-  return s_cacheSsid[i];
+  scanLock();
+  String ssid = (i >= 0 && i < s_cacheCount) ? s_cacheSsid[i] : String();
+  scanUnlock();
+  return ssid;
 }
 
 int32_t wifiScanCachedRSSI(int i) {
-  if (i < 0 || i >= s_cacheCount) return 0;
-  return s_cacheRssi[i];
+  scanLock();
+  int32_t rssi = (i >= 0 && i < s_cacheCount) ? s_cacheRssi[i] : 0;
+  scanUnlock();
+  return rssi;
 }
 
 bool wifiScanCachedSecure(int i) {
-  if (i < 0 || i >= s_cacheCount) return false;
-  return s_cacheSecure[i];
+  scanLock();
+  bool secure = (i >= 0 && i < s_cacheCount) ? s_cacheSecure[i] : false;
+  scanUnlock();
+  return secure;
 }
 
 void wifiLoop() {

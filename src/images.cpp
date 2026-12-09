@@ -264,7 +264,8 @@ static bool showJpeg(uint8_t* data, uint32_t size, const String& name) {
     int w = jpeg->getWidth();
     int h = jpeg->getHeight();
     int div = 1;
-    while ((w / div) > 960 || (h / div) > 960) div *= 2;
+    // Ajustar al area visible; JPEGDEC solo escala por potencias de 2.
+    while ((w / div) > SCREEN_W || (h / div) > SCREEN_H) div *= 2;
     int opt = 0;
     if (div == 2) opt = JPEG_SCALE_HALF;
     else if (div == 4) opt = JPEG_SCALE_QUARTER;
