@@ -158,6 +158,7 @@ static void fillState(DynamicJsonDocument& doc, AiState& next) {
   next.online = true;
   next.error = "";
   next.opencode = doc["bridge"]["opencode"] | false;
+  next.claude = (int)(doc["bridge"]["claude"] | 0) > 0;
   next.pendingCount = doc["pendingCount"] | 0;
   next.updated = (uint32_t)(doc["updated"].as<double>());
   next.lastEvent = doc["lastEvent"] | "";

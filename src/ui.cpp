@@ -1944,7 +1944,7 @@ static void updateAiPage() {
   uint32_t statusColor = C_GREEN;
   if (!s_ai.configured) { statusText = "Sin configurar"; statusColor = C_RED; }
   else if (!s_ai.online) { statusText = "Sin conexion"; statusColor = C_RED; }
-  else if (!s_ai.opencode) { statusText = "Sin OpenCode"; statusColor = C_YELLOW; }
+  else if (!s_ai.opencode && !s_ai.claude) { statusText = "Sin OpenCode"; statusColor = C_YELLOW; }
   aiSetPill(aiStatusPill, aiStatus, statusText, statusColor);
 
   int selected = aiSelectedIndex();
@@ -2000,12 +2000,12 @@ static void updateAiPage() {
     } else if (!s_ai.online) {
       aiSetLabel(aiInfoTitle, "Sin conexion al puente", C_TEXT);
       aiSetLabel(aiInfoText, s_ai.error.length() ? s_ai.error : "Revisa la URL y que el puente este arrancado.", C_MUTED);
-    } else if (!s_ai.opencode) {
-      aiSetLabel(aiInfoTitle, "OpenCode no disponible", C_TEXT);
-      aiSetLabel(aiInfoText, "El puente responde, pero OpenCode no esta activo.", C_MUTED);
+    } else if (!s_ai.opencode && !s_ai.claude) {
+      aiSetLabel(aiInfoTitle, "OpenCode/Claude no disponible", C_TEXT);
+      aiSetLabel(aiInfoText, "El puente responde, pero no hay agentes activos.", C_MUTED);
     } else {
       aiSetLabel(aiInfoTitle, "Sin sesiones activas", C_TEXT);
-      aiSetLabel(aiInfoText, "Abre una sesion en OpenCode y se reflejara aqui.", C_MUTED);
+      aiSetLabel(aiInfoText, "Abre una sesion en OpenCode o Claude y se reflejara aqui.", C_MUTED);
     }
   } else {
     if (aiInfoCard) lv_obj_add_flag(aiInfoCard, LV_OBJ_FLAG_HIDDEN);

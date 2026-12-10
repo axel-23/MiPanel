@@ -8,6 +8,7 @@
   "forms_refresh_ms": 15000,
   "titles_refresh_ms": 60000,
   "http_timeout_ms": 8000,
+  "claude_wait_ms": 90000,
   "max_sessions": 5,
   "max_text": 160
 }

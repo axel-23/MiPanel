@@ -76,6 +76,7 @@ struct AiState {
   bool     configured;
   bool     online;
   bool     opencode;
+  bool     claude;
   uint8_t  sessionCount;
   AiSessionInfo sessions[AI_MAX_SESSIONS];
   uint8_t  eventCount;
