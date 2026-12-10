@@ -164,15 +164,15 @@ def _inline_markdown(text: str) -> str:
 def markdown_to_lvgl(value, limit: int = 4096) -> str:
     """Convierte Markdown a texto con etiquetas de color de LVGL.
 
-    Cada linea lleva sus etiquetas cerradas porque el dibujado de LVGL reinicia
-    el estado de color al empezar cada linea. El panel solo necesita un label
-    con recolor activado; no se crean objetos ni spans adicionales.
+    El panel lo convierte en spans: los bloques de codigo se agrupan en un solo
+    span con sus saltos de linea dentro para que LVGL no los colapse.
     """
     text = ascii_text(value or "")
     text = text.replace("\r\n", "\n").replace("\r", "\n").expandtabs(4)
     lines = text.split("\n")
     out: list[str] = []
     in_code = False
+    code_lines: list[str] = []
     for raw in lines:
         line = raw.rstrip()
         stripped = line.lstrip()
@@ -180,14 +180,16 @@ def markdown_to_lvgl(value, limit: int = 4096) -> str:
         if fence:
             if not in_code:
                 in_code = True
-                info = stripped[len(fence.group(1)):].strip("`~ ").strip()
-                out.append(_lvgl_color(("CODIGO " + info).strip(), LVGL_HEAD_COLOR))
+                code_lines = []
             else:
                 in_code = False
+                if code_lines:
+                    out.append(_lvgl_color("\n".join(code_lines), LVGL_CODE_COLOR))
+                code_lines = []
                 out.append("")
             continue
         if in_code:
-            out.append(_lvgl_color(line, LVGL_CODE_COLOR) if line else "")
+            code_lines.append(line)
             continue
         if not stripped:
             out.append("")
@@ -230,6 +232,9 @@ def markdown_to_lvgl(value, limit: int = 4096) -> str:
             continue
 
         out.append(_inline_markdown(line))
+
+    if in_code and code_lines:
+        out.append(_lvgl_color("\n".join(code_lines), LVGL_CODE_COLOR))
 
     collapsed: list[str] = []
     for line in out:
