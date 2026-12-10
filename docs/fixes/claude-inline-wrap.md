@@ -18,15 +18,16 @@ pintando el parametro `D97706` como texto.
 
 ## Solucion
 
-- El color se mantiene solo en elementos de linea completa: titulos, bloques de
-  codigo y separadores.
-- El codigo inline, enlaces y enfasis se envian como texto plano ASCII.
-- Se conserva el escapado de `#` para que un caracter literal no rompa el
-  recolor de LVGL.
+- El puente vuelve a generar etiquetas de color para codigo inline, enlaces y
+  enfasis.
+- El detalle del panel usa un `lv_spangroup` en lugar de un `lv_label`: cada
+  segmento de color es un span independiente y LVGL puede envolver el texto sin
+  mezclar el parametro de color con el contenido.
+- El color se mantiene tambien en titulos, bloques de codigo y separadores.
 
 ## Pruebas
 
 - Caso con `localStorage`, `index.html`, `styles.css` y `script.js`: el detalle
-  enviado por `/detail` ya no contiene etiquetas inline.
-- El texto visible queda como `index.html, styles.css y script.js`.
+  muestra los nombres completos y coloreados, sin `D97706` pegado.
+- Texto largo con varios spans: el ajuste de linea lo resuelve el spangroup.
 - El resto del Markdown (titulos y bloques de codigo) sigue usando color.
