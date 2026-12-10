@@ -21,12 +21,13 @@ import sys
 import threading
 import time
 import unicodedata
+import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 DEFAULTS = {
     "bind": "0.0.0.0",
@@ -41,6 +42,7 @@ DEFAULTS = {
     "message_refresh_ms": 4000,
     "message_idle_refresh_ms": 20000,
     "http_timeout_ms": 8000,
+    "claude_wait_ms": 90000,
     "max_sessions": 5,
     "max_text": 160,
 }
@@ -409,6 +411,87 @@ def format_tool(tool, payload) -> str:
     return name
 
 
+def claude_timestamp(value) -> float:
+    if not value:
+        return 0.0
+    try:
+        text = str(value).replace("Z", "+00:00")
+        return datetime.fromisoformat(text).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def claude_content_text(message: dict) -> tuple[str, str]:
+    """Devuelve (texto visible, pensamiento) de un mensaje de Claude."""
+    if not isinstance(message, dict):
+        return "", ""
+    content = message.get("content")
+    if isinstance(content, str):
+        return content.strip(), ""
+    texts: list[str] = []
+    thoughts: list[str] = []
+    tools: list[str] = []
+    if isinstance(content, list):
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            ptype = part.get("type")
+            if ptype == "text":
+                text = str(part.get("text") or "").strip()
+                if text:
+                    texts.append(text)
+            elif ptype == "thinking":
+                text = str(part.get("thinking") or part.get("text") or "").strip()
+                if text:
+                    thoughts.append(text)
+            elif ptype == "tool_use":
+                tools.append(format_tool(part.get("name"), part.get("input") or {}))
+    if texts:
+        return "\n\n".join(texts), "\n\n".join(thoughts)
+    if thoughts:
+        return "\n\n".join(thoughts), ""
+    if tools:
+        return tools[-1], ""
+    return "", ""
+
+
+def claude_usage_tokens(usage) -> int:
+    if not isinstance(usage, dict):
+        return 0
+    return (int(usage.get("input_tokens") or 0) +
+            int(usage.get("output_tokens") or 0) +
+            int(usage.get("cache_creation_input_tokens") or 0))
+
+
+def read_jsonl_tail(path: str, max_bytes: int = 524288) -> list[dict]:
+    start = 0
+    data = b""
+    try:
+        file_path = Path(path)
+        if not file_path.exists():
+            return []
+        with file_path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            start = max(0, size - max_bytes)
+            handle.seek(start)
+            data = handle.read()
+    except OSError:
+        return []
+    lines = data.splitlines()
+    if start > 0 and lines:
+        lines = lines[1:]
+    items: list[dict] = []
+    for raw in lines:
+        try:
+            value = json.loads(raw.decode("utf-8", "replace"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if isinstance(value, dict):
+            items.append(value)
+    return items
+
+
 class Bridge:
     def __init__(self, config: dict, base_dir: Path):
         self.cfg = config
@@ -480,6 +563,354 @@ class Bridge:
             session["title"] = title
         return session
 
+    def ensure_claude_session(self, sid: str, event: dict) -> dict:
+        key = "claude:" + sid
+        cwd = str(event.get("cwd") or "").strip()
+        project = short(Path(cwd.rstrip("\\/")).name if cwd else "Claude Code", 40)
+        with self.lock:
+            session = self.sessions.get(key)
+            if session is None:
+                session = {
+                    "id": key,
+                    "title": project or "Claude Code",
+                    "status": "idle",
+                    "agent": "claude",
+                    "model": "",
+                    "task": "",
+                    "taskSince": 0.0,
+                    "lastEvent": "",
+                    "lastEventAt": 0.0,
+                    "project": project,
+                    "phase": "waiting",
+                    "preview": "",
+                    "previewKind": "text",
+                    "agents": "claude",
+                    "detail": "",
+                    "detailKind": "text",
+                    "tokensTotal": 0,
+                    "taskTokens": 0,
+                    "tokensPerSec": 0.0,
+                    "taskStartedAt": 0.0,
+                    "taskElapsed": 0,
+                    "outcome": "",
+                    "messagesAt": 0.0,
+                    "transcriptAt": 0.0,
+                    "source": "claude",
+                    "claudeSessionID": sid,
+                    "transcript": str(event.get("transcript_path") or ""),
+                }
+                self.sessions[key] = session
+            if event.get("transcript_path"):
+                session["transcript"] = str(event["transcript_path"])
+            if cwd:
+                session["project"] = project
+            self.touch()
+            return session
+
+    def refresh_claude_transcript(self, session: dict, force: bool = False) -> None:
+        path = str(session.get("transcript") or "").strip()
+        if not path:
+            return
+        current = now()
+        if not force and current - float(session.get("transcriptAt") or 0.0) < 2.0:
+            return
+        items = read_jsonl_tail(path)
+        if not items:
+            session["transcriptAt"] = current
+            return
+
+        custom_title = ""
+        first_prompt = ""
+        last_model = ""
+        last_assistant: dict | None = None
+        last_assistant_at = 0.0
+        last_user_index = -1
+        last_user_at = 0.0
+        last_at = 0.0
+        total_tokens = 0
+        task_tokens = 0
+
+        for index, item in enumerate(items):
+            itype = item.get("type")
+            ts = claude_timestamp(item.get("timestamp"))
+            if ts:
+                last_at = max(last_at, ts)
+            if itype in ("custom-title", "agent-name"):
+                title = item.get("customTitle") or item.get("agentName")
+                if title:
+                    custom_title = str(title).strip()
+            elif itype == "user":
+                msg = item.get("message") if isinstance(item.get("message"), dict) else {}
+                text, _ = claude_content_text(msg)
+                if text and not text.startswith("<") and not first_prompt:
+                    first_prompt = text
+                if not item.get("isSidechain"):
+                    last_user_index = index
+                    if ts:
+                        last_user_at = ts
+            elif itype == "assistant":
+                msg = item.get("message") if isinstance(item.get("message"), dict) else {}
+                model = msg.get("model")
+                if model:
+                    last_model = str(model)
+                usage = claude_usage_tokens(msg.get("usage"))
+                total_tokens += usage
+                last_assistant = item
+                if ts:
+                    last_assistant_at = ts
+                if index > last_user_index:
+                    task_tokens += usage
+
+        detail = ""
+        detail_kind = "text"
+        if last_assistant:
+            msg = last_assistant.get("message") if isinstance(last_assistant.get("message"), dict) else {}
+            text, thought = claude_content_text(msg)
+            if text:
+                detail = text
+                detail_kind = "answer" if session.get("status") == "idle" else "text"
+            elif thought:
+                detail = thought
+                detail_kind = "think"
+            else:
+                content = msg.get("content") if isinstance(msg.get("content"), list) else []
+                tools = [format_tool(part.get("name"), part.get("input") or {})
+                         for part in content
+                         if isinstance(part, dict) and part.get("type") == "tool_use"]
+                if tools:
+                    detail = tools[-1]
+                    detail_kind = "tool"
+
+        with self.lock:
+            if self.sessions.get(session.get("id")) is not session:
+                return
+            if custom_title:
+                session["title"] = short(custom_title, 60)
+            elif first_prompt:
+                session["title"] = short(first_prompt, 60)
+            if last_model:
+                session["model"] = short(last_model, 40)
+                session["agent"] = "claude"
+                session["agents"] = "claude"
+            if total_tokens:
+                session["tokensTotal"] = total_tokens
+            if task_tokens or last_user_index >= 0:
+                session["taskTokens"] = task_tokens
+            if detail:
+                start = float(session.get("taskStartedAt") or 0.0)
+                if not start or last_assistant_at >= start - 1.0:
+                    session["detail"] = ascii_text(detail)[:8192]
+                    session["detailKind"] = detail_kind
+                    session["preview"] = short(detail, 180)
+                    session["previewKind"] = detail_kind
+                    if session.get("status") == "running" and session.get("phase") not in ("executing", "tool", "waiting"):
+                        session["phase"] = "responding"
+                    elif session.get("status") == "idle" and session.get("phase") in ("thinking", "responding", "executing", "tool"):
+                        session["phase"] = "done"
+            start = float(session.get("taskStartedAt") or 0.0) or last_user_at
+            if start:
+                session["taskElapsed"] = int(max(0, current - start))
+            if last_at:
+                session["lastEventAt"] = max(float(session.get("lastEventAt") or 0.0), last_at)
+            session["transcriptAt"] = current
+            self.touch()
+
+    def update_claude_session(self, session: dict, event: dict, hook: str) -> None:
+        now_ts = now()
+        tool = str(event.get("tool_name") or "").strip()
+        tool_input = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        with self.lock:
+            session["status"] = "running"
+            session["lastEventAt"] = now_ts
+            if hook == "SessionStart":
+                session["status"] = "idle"
+                session["phase"] = "waiting"
+                session["lastEvent"] = "Sesion iniciada"
+                session["preview"] = "Sesion iniciada"
+                session["previewKind"] = "text"
+            elif hook == "UserPromptSubmit":
+                prompt = str(event.get("prompt") or "").strip()
+                session["phase"] = "thinking"
+                session["task"] = short(prompt, 120)
+                session["taskSince"] = now_ts
+                session["taskStartedAt"] = now_ts
+                session["taskElapsed"] = 0
+                session["taskTokens"] = 0
+                session["tokensPerSec"] = 0.0
+                session["outcome"] = ""
+                session["lastEvent"] = "Prompt enviado"
+                session["preview"] = short(prompt or "Prompt enviado", 180)
+                session["previewKind"] = "text"
+                session["detail"] = ascii_text(prompt)[:8192]
+                session["detailKind"] = "text"
+                self.set_event("Prompt enviado")
+            elif hook == "PreToolUse":
+                formatted = format_tool(tool, tool_input)
+                session["phase"] = "waiting" if tool == "AskUserQuestion" else "executing"
+                session["task"] = formatted
+                if not session.get("taskSince"):
+                    session["taskSince"] = now_ts
+                if not session.get("taskStartedAt"):
+                    session["taskStartedAt"] = now_ts
+                session["lastEvent"] = "Herramienta " + short(tool or "claude", 40)
+                session["preview"] = formatted
+                session["previewKind"] = "tool"
+                session["detail"] = ascii_text(formatted)[:8192]
+                session["detailKind"] = "tool"
+                self.set_event("Herramienta " + short(tool or "claude", 40))
+            elif hook == "PermissionRequest":
+                formatted = format_tool(tool, tool_input)
+                session["phase"] = "waiting"
+                session["lastEvent"] = "Permiso pendiente"
+                session["preview"] = formatted
+                session["previewKind"] = "tool"
+                session["detail"] = ascii_text(formatted)[:8192]
+                session["detailKind"] = "tool"
+            elif hook == "PostToolUse":
+                session["phase"] = "responding"
+                session["lastEvent"] = "Herramienta completada"
+                self.set_event("Herramienta completada")
+            elif hook == "PostToolUseFailure":
+                session["phase"] = "thinking"
+                session["lastEvent"] = "Herramienta fallida"
+                self.set_event("Herramienta fallida")
+            elif hook == "Stop":
+                session["status"] = "idle"
+                session["phase"] = "done"
+                session["outcome"] = "succeeded"
+                session["task"] = ""
+                session["lastEvent"] = "Respuesta completada"
+                self.set_event("Respuesta completada")
+            elif hook == "SessionEnd":
+                session["status"] = "idle"
+                session["phase"] = "done"
+                session["lastEvent"] = "Sesion finalizada"
+            elif hook == "Notification":
+                message = str(event.get("message") or "Notificacion de Claude").strip()
+                session["lastEvent"] = short(message, 120)
+                if "permission" in message.lower() or "approval" in message.lower():
+                    session["phase"] = "waiting"
+            elif hook == "PreCompact":
+                session["lastEvent"] = "Compactando contexto"
+            elif hook == "SubagentStop":
+                session["lastEvent"] = "Subagente completado"
+            self.touch()
+
+    def wait_claude_permission(self, session: dict, event: dict) -> dict:
+        tool = str(event.get("tool_name") or "claude").strip()
+        tool_input = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        formatted = format_tool(tool, tool_input)
+        rid = "clperm_" + uuid.uuid4().hex[:12]
+        waiter = threading.Event()
+        item = {
+            "kind": "permission",
+            "id": rid,
+            "sessionID": session.get("id"),
+            "created": now(),
+            "action": short(tool or "permiso", 80),
+            "resources": [formatted],
+            "message": "Permiso solicitado por Claude Code",
+            "source": "claude",
+            "canAlways": False,
+            "waiter": waiter,
+            "decision": "",
+        }
+        with self.lock:
+            self.permissions[rid] = item
+            self.set_event("Permiso pendiente")
+            self.touch()
+        waiter.wait(max(1.0, float(self.cfg.get("claude_wait_ms") or 90000) / 1000.0))
+        with self.lock:
+            self.permissions.pop(rid, None)
+            decision = str(item.get("decision") or "")
+            self.touch()
+        if decision == "allow":
+            return {"ok": True, "action": "allow"}
+        if decision == "deny":
+            return {"ok": True, "action": "deny"}
+        return {"ok": True, "action": "ask"}
+
+    def wait_claude_question(self, session: dict, event: dict) -> dict:
+        tool_input = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        questions = tool_input.get("questions") if isinstance(tool_input.get("questions"), list) else []
+        if len(questions) != 1 or not isinstance(questions[0], dict):
+            return {"ok": True, "action": "ask"}
+        question = questions[0]
+        question_text = str(question.get("question") or question.get("header") or "Pregunta").strip()
+        multi = bool(question.get("multiSelect"))
+        options = []
+        for option in (question.get("options") or []):
+            if not isinstance(option, dict):
+                continue
+            label = str(option.get("label") or option.get("value") or "").strip()
+            if label:
+                options.append({"value": label, "label": label})
+        fid = "clq_" + uuid.uuid4().hex[:12]
+        waiter = threading.Event()
+        item = {
+            "kind": "form",
+            "id": fid,
+            "sessionID": session.get("id"),
+            "created": now(),
+            "title": short(question.get("header") or "Pregunta de Claude", 80),
+            "fields": [{
+                "key": "q0",
+                "title": short(question_text, 180),
+                "description": "",
+                "type": "multiselect" if multi else "string",
+                "required": True,
+                "placeholder": "",
+                "default": None,
+                "custom": True,
+                "options": options[:4],
+            }],
+            "source": "claude",
+            "questionText": question_text,
+            "multi": multi,
+            "waiter": waiter,
+            "answers": {},
+        }
+        with self.lock:
+            self.forms[fid] = item
+            self.set_event("Pregunta pendiente")
+            self.touch()
+        waiter.wait(max(1.0, float(self.cfg.get("claude_wait_ms") or 90000) / 1000.0))
+        with self.lock:
+            self.forms.pop(fid, None)
+            answers = item.get("answers") if isinstance(item.get("answers"), dict) else {}
+            self.touch()
+        if not answers:
+            return {"ok": True, "action": "ask"}
+        value = answers.get("q0")
+        if multi:
+            if isinstance(value, list):
+                selected = [str(v) for v in value]
+            else:
+                selected = [str(value)] if value is not None else []
+            answer_value = selected
+        else:
+            answer_value = str(value if value is not None else "")
+        return {"ok": True, "action": "answer", "answers": {question_text: answer_value}}
+
+    def handle_claude_hook(self, event: dict, wait: bool = True):
+        if not isinstance(event, dict):
+            return 400, {"ok": False, "error": "evento invalido"}
+        hook = str(event.get("hook_event_name") or event.get("hookEventName") or "").strip()
+        sid = str(event.get("session_id") or event.get("sessionId") or "").strip()
+        if not hook or not sid:
+            return 400, {"ok": False, "error": "faltan hook_event_name o session_id"}
+        session = self.ensure_claude_session(sid, event)
+        self.update_claude_session(session, event, hook)
+        self.refresh_claude_transcript(session, force=True)
+        if wait and hook == "PermissionRequest":
+            tool = str(event.get("tool_name") or "")
+            if tool == "AskUserQuestion":
+                return 200, {"ok": True, "action": "ask"}
+            return 200, self.wait_claude_permission(session, event)
+        if wait and hook == "PreToolUse" and str(event.get("tool_name") or "") == "AskUserQuestion":
+            return 200, self.wait_claude_question(session, event)
+        return 200, {"ok": True, "action": "ask"}
+
     def update_session_from_event(self, sid: str, data: dict) -> dict:
         session = self.ensure_session(sid)
         agent = first(data, "agent", "agentID")
@@ -547,6 +978,8 @@ class Bridge:
         for session in sessions:
             sid = session.get("id")
             if not sid:
+                continue
+            if session.get("source") == "claude":
                 continue
             interval = self.cfg["message_refresh_ms"] if session.get("status") == "running" else self.cfg["message_idle_refresh_ms"]
             if not force and current - float(session.get("messagesAt") or 0) < interval / 1000.0:
@@ -1070,6 +1503,8 @@ class Bridge:
                 if meta.get("model"):
                     session["model"] = meta["model"]
             for sid, session in list(self.sessions.items()):
+                if session.get("source") == "claude":
+                    continue
                 if sid not in active and session.get("status") == "running":
                     session["status"] = "idle"
                     if session.get("phase") in ("", "thinking", "responding", "executing", "tool"):
@@ -1096,7 +1531,7 @@ class Bridge:
                             self.add_permission(item)
             with self.lock:
                 for rid in list(self.permissions.keys()):
-                    if rid not in seen:
+                    if rid not in seen and self.permissions[rid].get("source") != "claude":
                         del self.permissions[rid]
                 self.opencode_online = True
 
@@ -1125,7 +1560,7 @@ class Bridge:
                             self.add_form(item)
             with self.lock:
                 for fid in list(self.forms.keys()):
-                    if fid not in seen_forms:
+                    if fid not in seen_forms and self.forms[fid].get("source") != "claude":
                         del self.forms[fid]
 
         with self.lock:
@@ -1176,7 +1611,7 @@ class Bridge:
                             item.get("message") or "",
                         )
                     },
-                    "canAlways": True,
+                    "canAlways": bool(item.get("canAlways", True)),
                 }
             fields = []
             for field in (item.get("fields") or [])[:3]:
@@ -1214,6 +1649,7 @@ class Bridge:
                 last_event_at = session.get("lastEventAt") or 0
                 out_sessions.append({
                     "id": session.get("id"),
+                    "source": session.get("source") or "opencode",
                     "title": short(session.get("title") or session.get("id"), 60),
                     "status": session.get("status") or "idle",
                     "agent": short(session.get("agent") or "", 30),
@@ -1247,6 +1683,8 @@ class Bridge:
                     "version": VERSION,
                     "uptime": int(now() - self.started),
                     "opencode": self.opencode_online,
+                    "claude": sum(1 for item in self.sessions.values()
+                                  if item.get("source") == "claude"),
                     "updated": self.updated,
                     "error": short(self.last_cli_error, 160),
                 },
@@ -1267,6 +1705,13 @@ class Bridge:
             self.refresh_messages(now(), force=True)
         except Exception:
             pass
+        with self.lock:
+            session = self.sessions.get(sid)
+        if session and session.get("source") == "claude":
+            try:
+                self.refresh_claude_transcript(session, force=True)
+            except Exception:
+                pass
         with self.lock:
             session = self.sessions.get(sid)
             if not session:
@@ -1314,6 +1759,8 @@ class Bridge:
                 "version": VERSION,
                 "uptime": int(now() - self.started),
                 "opencode": self.opencode_online,
+                "claude": sum(1 for item in self.sessions.values()
+                              if item.get("source") == "claude"),
                 "cli": self.cli or "",
                 "sessions": len(self.sessions),
                 "pending": len(self.permissions) + len(self.forms),
@@ -1330,6 +1777,16 @@ class Bridge:
             pending = self.permissions.get(rid)
         if not pending:
             return 404, {"ok": False, "error": "permiso pendiente no encontrado"}
+        if pending.get("source") == "claude":
+            allow = decision in ("once", "always")
+            with self.lock:
+                self.permissions.pop(rid, None)
+                pending["decision"] = "allow" if allow else "deny"
+                waiter = pending.get("waiter")
+                if isinstance(waiter, threading.Event):
+                    waiter.set()
+                self.touch()
+            return 200, {"ok": True}
         body = json.dumps({"decision": decision})
         _, err = self.run_cli([
             "api",
@@ -1373,6 +1830,15 @@ class Bridge:
             key = field.get("key")
             if key in answer and not isinstance(answer[key], list):
                 answer[key] = [answer[key]]
+        if pending.get("source") == "claude":
+            with self.lock:
+                self.forms.pop(fid, None)
+                pending["answers"] = answer
+                waiter = pending.get("waiter")
+                if isinstance(waiter, threading.Event):
+                    waiter.set()
+                self.touch()
+            return 200, {"ok": True}
         body = json.dumps({"answer": answer}, ensure_ascii=False)
         _, err = self.run_cli([
             "api",
@@ -1545,7 +2011,12 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         bridge = self._bridge()
-        if path == "/permission":
+        if path == "/claude/hook":
+            event = body.get("event") if isinstance(body.get("event"), dict) else body
+            wait = bool(body.get("wait", True))
+            status, payload = bridge.handle_claude_hook(event, wait)
+            self._send(status, payload)
+        elif path == "/permission":
             rid = str(body.get("id") or "")
             decision = str(body.get("decision") or "")
             if not rid:
