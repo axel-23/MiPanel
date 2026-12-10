@@ -11,7 +11,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Adaptador Claude Code para el monitor IA con hooks locales: sesiones, permisos, preguntas, detalle, modelo y tokens desde el transcript.
 - Instalador `tools/ai-bridge/install_claude_hooks.py` que mergea los hooks en `~/.claude/settings.json` y deja respaldo.
 - El puente mezcla sesiones de OpenCode y Claude en el mismo `/state`; la UI del panel no cambia.
-- El detalle de IA interpreta Markdown con colores para titulos, enfasis, codigo, enlaces, listas y tablas, usando un solo label de LVGL.
+- El detalle de IA interpreta Markdown con colores para titulos, enfasis, codigo, enlaces, listas y tablas, usando un `lv_spangroup` para mantener el color inline aunque el texto se envuelva.
 - Los formularios `multiselect` de OpenCode se pueden responder desde el panel enviando un array.
 
 ### Changed
@@ -28,7 +28,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Un formulario `multiselect` ya no deja los botones bloqueados sin error ni detiene la sesion.
 - Los fallos al responder permisos o formularios muestran un aviso en el panel.
 - La respuesta de permisos reintenta con la clave `reply` en versiones nuevas de OpenCode.
-- El detalle de Claude ya no mezcla los nombres de archivo con las etiquetas de color al ajustar lineas; el color inline se sustituye por texto plano.
+- El detalle de Claude ya no mezcla los nombres de archivo con las etiquetas de color al ajustar lineas; ahora usa un `lv_spangroup` para colorear el texto inline con wrapping.
 
 ## [1.4.0] - 2026-12-09
 
