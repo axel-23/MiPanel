@@ -189,6 +189,7 @@ class Bridge:
         self.forms: dict[str, dict] = {}
         self.last_event = ""
         self.last_event_at = 0.0
+        self.events: list[dict] = []
         self.last_cli_error = ""
         self.cli = find_opencode_cli(config, base_dir)
         self.cli_prefix = [sys.executable] if self.cli and self.cli.lower().endswith(".py") else []
@@ -241,8 +242,14 @@ class Bridge:
         return session
 
     def set_event(self, text: str) -> None:
-        self.last_event = short(text, 160)
+        text = short(text, 160)
+        self.last_event = text
         self.last_event_at = now()
+        if (not self.events or self.events[-1]["text"] != text or
+                self.last_event_at - self.events[-1]["at"] > 2):
+            self.events.append({"text": text, "at": self.last_event_at})
+            if len(self.events) > 12:
+                self.events = self.events[-12:]
         self.touch()
 
     # ------------------------------------------------------------- pending
@@ -360,7 +367,7 @@ class Bridge:
                     self.titles[sid] = short(title, 80)
                     session = self.ensure_session(sid)
                     session["title"] = self.titles[sid]
-                self.set_event(etype)
+                self.set_event("Sesion actualizada")
                 return
 
             if etype == "session.tool.called":
@@ -383,7 +390,7 @@ class Bridge:
                     session["lastEvent"] = etype.replace("session.", "")
                     session["lastEventAt"] = now()
                     session["status"] = "running"
-                self.set_event(etype.replace("session.", ""))
+                self.set_event("Herramienta completada" if etype == "session.tool.success" else "Herramienta fallida")
                 return
 
             if etype == "session.execution.started":
@@ -398,7 +405,12 @@ class Bridge:
                     session = self.update_session_from_event(sid, data)
                     session["status"] = "idle"
                     session["task"] = ""
-                self.set_event(etype.replace("session.", ""))
+                if etype == "session.execution.succeeded":
+                    self.set_event("Ejecucion completada")
+                elif etype == "session.execution.failed":
+                    self.set_event("Ejecucion fallida")
+                else:
+                    self.set_event("Ejecucion interrumpida")
                 return
 
             if etype == "session.idle":
@@ -412,17 +424,17 @@ class Bridge:
             if etype in ("session.agent.selected", "session.model.selected"):
                 if sid:
                     self.update_session_from_event(sid, data)
-                self.set_event(etype)
+                self.set_event("Agente o modelo actualizado")
                 return
 
             if etype == "experimental.job.updated":
                 info = data.get("info") if isinstance(data.get("info"), dict) else {}
                 job_sid = first(info, "sessionID", "sessionId") or sid
+                status = str(first(info, "status") or "")
                 if job_sid:
                     session = self.update_session_from_event(job_sid, info)
                     kind = short(first(info, "kind") or "job", 20)
                     title = short(first(info, "title", "command") or "", 120)
-                    status = str(first(info, "status") or "")
                     if status in ("running", "started", "pending"):
                         session["status"] = "running"
                         session["task"] = short(f"{kind}: {title}", 120)
@@ -434,11 +446,20 @@ class Bridge:
                     elif status in ("completed", "exited", "failed", "cancelled"):
                         session["lastEvent"] = short(f"{kind}: {status}", 120)
                         session["lastEventAt"] = now()
-                self.set_event(f"job: {first(info, 'status') or ''}")
+                if status in ("running", "started", "pending"):
+                    self.set_event("Comando en ejecucion")
+                elif status in ("completed", "exited"):
+                    self.set_event("Comando completado")
+                elif status == "failed":
+                    self.set_event("Comando fallido")
+                elif status == "cancelled":
+                    self.set_event("Comando cancelado")
+                else:
+                    self.set_event(f"Comando: {status}")
                 return
 
-            if etype:
-                self.set_event(etype)
+            # Ignore verbose stream events (reasoning/text/step deltas) in the
+            # activity feed so the panel only shows meaningful milestones.
 
     # ---------------------------------------------------------- CLI / REST
 
@@ -670,6 +691,12 @@ class Bridge:
                     "lastEventAt": session.get("lastEventAt") or 0,
                 })
             count = len(self.permissions) + len(self.forms)
+            events = []
+            for item in self.events[-3:]:
+                events.append({
+                    "text": short(item.get("text") or "", 120),
+                    "age": int(max(0, now() - (item.get("at") or 0))),
+                })
             result = {
                 "ok": True,
                 "bridge": {
@@ -682,6 +709,7 @@ class Bridge:
                 "sessions": out_sessions,
                 "pending": pending,
                 "pendingCount": count,
+                "events": events,
                 "lastEvent": self.last_event,
                 "lastEventAt": self.last_event_at,
                 "updated": self.updated,
