@@ -559,10 +559,6 @@ static void handleFirmwareUpload() {
   }
 }
 
-static void handleDebug() {
-  sendJson(200, uiDebugInfo());
-}
-
 static void handleScreenshot() {
   bool ok = screenshotSave();
   DynamicJsonDocument doc(256);
@@ -598,10 +594,6 @@ static void handleTab() {
   uiShowTab(n);
   if (server.hasArg("r")) uiSetCryptoRange(server.arg("r").toInt());
   sendJson(200, "{\"ok\":true}");
-}
-
-static void handleAiTest() {
-  sendJson(200, aiMonitorTest());
 }
 
 static void handleShow() {
@@ -778,12 +770,10 @@ void webuiBegin() {
   server.on("/api/wifiscreen", HTTP_GET, handleWifiScreen);
   server.on("/api/tab", HTTP_GET, handleTab);
   server.on("/api/theme", HTTP_GET, handleTheme);
-  server.on("/api/debug", HTTP_GET, handleDebug);
   server.on("/api/wifi", HTTP_POST, handleWifiPost);
   server.on("/api/wifi/scan", HTTP_GET, handleWifiScan);
   server.on("/api/wifi/scan/result", HTTP_GET, handleWifiScanResult);
   server.on("/api/brightness", HTTP_GET, handleBrightness);
-  server.on("/api/ai/test", HTTP_GET, handleAiTest);
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/favicon.ico", HTTP_GET, []() { server.send(204, "text/plain", ""); });
   server.onNotFound(handleNotFound);
