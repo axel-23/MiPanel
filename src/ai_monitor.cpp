@@ -223,7 +223,7 @@ static void fillState(DynamicJsonDocument& doc, AiState& next) {
 }
 
 static void fetchState() {
-  static DynamicJsonDocument doc(6144);
+  static DynamicJsonDocument doc(4096);
   doc.clear();
   int code = 0;
   String err;
@@ -232,15 +232,8 @@ static void fetchState() {
     return;
   }
 
-  AiState next;
   xSemaphoreTake(s_mutex, portMAX_DELAY);
-  next = s_state;
-  xSemaphoreGive(s_mutex);
-
-  fillState(doc, next);
-
-  xSemaphoreTake(s_mutex, portMAX_DELAY);
-  s_state = next;
+  fillState(doc, s_state);
   bumpLocked();
   xSemaphoreGive(s_mutex);
 }
