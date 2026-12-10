@@ -16,6 +16,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ### Changed
 
+- La pestana **IA** pasa al cuarto espacio del dock y **Ajustes** al quinto; el boton **Ver** queda junto a la etiqueta de respuesta.
 - El panel muestra **Conectado** si hay OpenCode o Claude disponibles.
 - Los tokens de la tarea y la velocidad `tok/s` del monitor IA se calculan como en OpenCode, descontando las esperas de herramientas.
 - El detalle abierto se refresca cada 4 s y fuerza una consulta fresca al abrirlo.

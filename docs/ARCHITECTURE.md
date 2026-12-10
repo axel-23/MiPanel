@@ -33,7 +33,7 @@ El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler(
 ## Modulos
 
 - `main.cpp`: inicializacion de hardware, LVGL, brillo por PWM + overlay, captura del framebuffer y blit directo.
-- `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/Ajustes/IA), visor, teclado WiFi, slider de brillo e iconos.
+- `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/IA/Ajustes), visor, teclado WiFi, slider de brillo e iconos.
 - `ai_monitor.*`: estado del puente de IA, polling, permisos, formularios y cola de respuestas. El servicio corre dentro de la tarea de clima para no reservar otra pila interna.
 - `net_weather.*`: Open-Meteo, geocoding y mapeo de codigos WMO.
 - `net_crypto.*`: CoinGecko simple price, historico `market_chart`, volumen y cache.
