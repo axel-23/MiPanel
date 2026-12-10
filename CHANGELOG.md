@@ -6,6 +6,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-09
+
 ### Added
 
 - Feedback de conexion en la pantalla WiFi del panel: al conectar aparece un panel verde con check, red, IP y senal; la contrasena se limpia y el teclado se oculta.

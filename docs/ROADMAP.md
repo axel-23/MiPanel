@@ -1,9 +1,9 @@
 # Estado y pendientes
 
-Ultima actualizacion: **2026-12-08**<br>
-Rama activa: **`main`** (incluye cambios posteriores a 1.3.0)<br>
-Version estable: **1.3.0** (tag `v1.3.0`)<br>
-Version anterior: **v1.2.0**
+Ultima actualizacion: **2026-12-09**<br>
+Rama activa: **`main`** (release 1.4.0)<br>
+Version estable: **1.4.0** (tag `v1.4.0`)<br>
+Version anterior: **v1.3.0**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
 publicados vive en [CHANGELOG.md](../CHANGELOG.md); las decisiones tecnicas,
@@ -127,7 +127,9 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Definir version del siguiente release: 1.3.0.
 - [x] Verificar en placa el paquete de mejoras (brillo 600 Hz, escaneo WiFi, PNG grandes, conversion de subidas).
 - [x] Crear tag `v1.3.0`.
-- [ ] Decidir version del siguiente release (1.3.1 o 1.4.0) para los fixes WiFi y el monitor IA posteriores a 1.3.0.
+- [x] Decidir version del siguiente release: 1.4.0 para el monitor IA y los fixes WiFi.
+- [x] Subir version a 1.4.0.
+- [x] Crear tag `v1.4.0`.
 
 ## Fuera de alcance
 
@@ -145,4 +147,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.3.0 cerrada; hay fixes WiFi y el monitor IA (UI Aurora, puente Windows/Linux) posteriores sin tag. Siguiente: decidir 1.3.1/1.4.0 y probar permisos/preguntas reales desde el panel. Opcional: adaptador Claude, cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.4.0 cerrada con el monitor IA completo (sesiones, permisos, preguntas, fase, tokens, agentes y detalle). Siguiente: adaptador Claude Code, cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.

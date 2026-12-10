@@ -30,8 +30,8 @@ Para publicar:
 
 ```bash
 git checkout main
-git merge --no-ff chore/release-1.3.0
-git tag -a v1.3.0 -m "MiPanel v1.3.0"
+git merge --no-ff chore/release-1.4.0
+git tag -a v1.4.0 -m "MiPanel v1.4.0"
 git push origin main --tags
 ```
 
