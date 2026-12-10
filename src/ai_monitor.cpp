@@ -58,8 +58,11 @@ static void setNotConfigured() {
 
 static void setOffline(const String& err) {
   if (!s_mutex) return;
+  bool configured = s_url.length() > 0 && s_token.length() > 0;
   xSemaphoreTake(s_mutex, portMAX_DELAY);
-  bool changed = s_state.online || s_state.error != err || s_state.pendingCount;
+  bool changed = s_state.online || s_state.error != err || s_state.pendingCount ||
+                 s_state.configured != configured;
+  s_state.configured = configured;
   s_state.online = false;
   s_state.error = err;
   s_state.pendingKind = 0;
@@ -168,6 +171,14 @@ static void fillState(DynamicJsonDocument& doc, AiState& next) {
     info.model = s["model"] | "";
     info.task = s["task"] | "";
     info.taskAge = s["taskAge"] | 0;
+  }
+
+  next.eventCount = 0;
+  for (JsonObject ev : doc["events"].as<JsonArray>()) {
+    if (next.eventCount >= AI_MAX_EVENTS) break;
+    AiEventInfo& info = next.events[next.eventCount++];
+    info.text = ev["text"] | "";
+    info.age = ev["age"] | 0;
   }
 
   next.pendingKind = 0;

@@ -5,6 +5,12 @@
 #define AI_MAX_RESOURCES 4
 #define AI_MAX_FIELDS 2
 #define AI_MAX_OPTIONS 4
+#define AI_MAX_EVENTS 3
+
+struct AiEventInfo {
+  String   text;
+  uint32_t age;
+};
 
 struct AiSessionInfo {
   String   id;
@@ -60,6 +66,8 @@ struct AiState {
   bool     opencode;
   uint8_t  sessionCount;
   AiSessionInfo sessions[AI_MAX_SESSIONS];
+  uint8_t  eventCount;
+  AiEventInfo events[AI_MAX_EVENTS];
   uint8_t  pendingKind;   // 0 none, 1 permission, 2 form
   AiPendingPermission permission;
   AiPendingForm       form;
