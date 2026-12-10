@@ -124,13 +124,17 @@ En el teclado tactil, la tecla con el icono de teclado oculta el teclado (toca l
 ## Monitor IA
 
 La quinta pestana del panel muestra las sesiones activas de **OpenCode**, la
-tarea actual, los permisos pendientes y las preguntas que hace el agente.
-Permite cambiar de sesion, permitir/denegar/recordar permisos y responder con
-opciones o con el teclado tactil. El monitor **no llama a ningun modelo** ni
-consume tokens/critditos por si mismo.
+tarea actual, la actividad reciente, los permisos pendientes y las preguntas
+que hace el agente. Usa tarjetas Aurora: pill de estado, chips de sesion con
+punto, tarjeta de tarea y actividad. Los permisos y preguntas se abren en un
+modal a pantalla completa con el comando, nivel de riesgo y botones grandes
+**Permitir / Siempre / Denegar**; las preguntas admiten opciones, si/no o texto
+libre. El monitor **no llama a ningun modelo** ni consume tokens/creditos por si
+mismo.
 
-1. En el PC, arranca el puente: `tools/ai-bridge/run.bat`
-   (copia `bridge.json.example` a `bridge.json` y pon un token largo).
+1. En el PC, arranca el puente: `tools/ai-bridge/run.bat` en Windows o
+   `tools/ai-bridge/run.sh` en Linux (copia `bridge.json.example` a
+   `bridge.json` y pon un token largo).
 2. En **Ajustes web > Monitor IA**, pon la URL del PC
    (`http://IP_DEL_PC:8787`) y el token del puente.
 3. Abre la pestana **IA** del panel.

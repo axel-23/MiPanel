@@ -102,7 +102,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
 - [x] Pantalla WiFi del panel: feedback de conexion con panel de exito, tecla de teclado funcional, tecla de confirmacion para conectar y boton Olvidar red.
-- [x] Monitor IA en la pantalla: sesiones activas de OpenCode, tarea actual, permisos, preguntas, badge en el dock y puente Python con token.
+- [x] Monitor IA con UI Aurora (tarjetas, actividad filtrada, modal de aprobacion con riesgo), sesiones activas de OpenCode, permisos, preguntas, badge en el dock y puente Python con token para Windows/Linux.
 
 ## Pendiente
 
@@ -145,4 +145,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.3.0 cerrada; hay fixes WiFi y el monitor IA posteriores sin tag. Siguiente: decidir 1.3.1/1.4.0 y probar permisos/preguntas reales desde el panel. Opcional: adaptador Claude, cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.3.0 cerrada; hay fixes WiFi y el monitor IA (UI Aurora, puente Windows/Linux) posteriores sin tag. Siguiente: decidir 1.3.1/1.4.0 y probar permisos/preguntas reales desde el panel. Opcional: adaptador Claude, cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
