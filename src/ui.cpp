@@ -1472,6 +1472,15 @@ static void aiSetDetailRich(const String& text) {
   if (lv_spangroup_get_child_cnt(aiDetailText) == 0) {
     aiAddDetailSpan("Sin detalle reciente.", C_MUTED);
   }
+  int lineBreaks = 0;
+  for (size_t i = 0; i < text.length(); i++) {
+    if (text[i] == '\n') lineBreaks++;
+  }
+  int approxLines = 1 + lineBreaks + (int)(text.length() / 42);
+  int height = 20 + approxLines * 18;
+  if (height < 40) height = 40;
+  if (height > 2000) height = 2000;
+  lv_obj_set_height(aiDetailText, height);
 }
 
 static void aiUpdateDetailModal() {
@@ -1889,7 +1898,7 @@ static void buildAiTab(lv_obj_t* page) {
   lv_obj_set_scrollbar_mode(detailBox, LV_SCROLLBAR_MODE_AUTO);
   aiDetailText = lv_spangroup_create(detailBox);
   lv_obj_set_width(aiDetailText, 420);
-  lv_obj_set_height(aiDetailText, LV_SIZE_CONTENT);
+  lv_obj_set_height(aiDetailText, 2000);
   lv_spangroup_set_mode(aiDetailText, LV_SPAN_MODE_BREAK);
   lv_spangroup_set_overflow(aiDetailText, LV_SPAN_OVERFLOW_CLIP);
   lv_spangroup_set_align(aiDetailText, LV_TEXT_ALIGN_LEFT);
