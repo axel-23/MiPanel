@@ -1481,6 +1481,8 @@ static void aiSetDetailRich(const String& text) {
   if (height < 40) height = 40;
   if (height > 2000) height = 2000;
   lv_obj_set_height(aiDetailText, height);
+  lv_obj_t* box = lv_obj_get_parent(aiDetailText);
+  if (box) lv_obj_scroll_to_y(box, 0, LV_ANIM_OFF);
 }
 
 static void aiUpdateDetailModal() {
@@ -1902,6 +1904,7 @@ static void buildAiTab(lv_obj_t* page) {
   lv_spangroup_set_mode(aiDetailText, LV_SPAN_MODE_BREAK);
   lv_spangroup_set_overflow(aiDetailText, LV_SPAN_OVERFLOW_CLIP);
   lv_spangroup_set_align(aiDetailText, LV_TEXT_ALIGN_LEFT);
+  lv_obj_set_style_pad_top(aiDetailText, 2, 0);
   lv_obj_set_style_text_font(aiDetailText, &lv_font_montserrat_12, 0);
   lv_obj_set_style_text_color(aiDetailText, lv_color_hex(C_TEXT), 0);
 
