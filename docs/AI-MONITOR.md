@@ -104,8 +104,10 @@ En **Ajustes web > Monitor IA**:
 - URL del puente, por ejemplo `http://192.168.0.40:8787`.
 - Token del puente.
 - Activar/desactivar el badge.
-- **Probar** contra `/api/ai/test`.
 - **Abrir en el panel** para saltar a la pestana IA.
+
+El boton **Probar** y `/api/ai/test` estan deshabilitados por ahora; las pruebas
+se hacen desde el puente con `/health` y `/state`.
 
 El token se guarda en Preferences, no en `/config.json`, y `/api/config` no lo
 devuelve. Solo se escribe cuando el usuario introduce uno nuevo.

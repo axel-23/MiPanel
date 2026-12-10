@@ -202,14 +202,14 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/history?id=...&r=0..3` | historico de precio y volumen (64 puntos) para la web |
 | GET | `/api/screenshot` | generar captura en PSRAM (sin escribir flash) |
 | GET | `/api/brightness?v=5..100[&save=1]` | cambiar el brillo; `save=1` lo persiste |
-| GET | `/api/ai/test` | probar la URL/token del puente de IA |
 | GET | `/screenshot.bmp` | descargar la captura actual (se genera al pedirla) |
 | GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |
-| GET | `/api/debug` | informacion de depuracion |
 | POST | `/api/wifi` | `{"ssid":"...","pass":"..."}` o `{"forget":true}` |
 | GET | `/api/wifi/scan` | inicia el escaneo o devuelve la cache (`?force=1` fuerza uno nuevo) |
 | GET | `/api/wifi/scan/result` | resultado del escaneo (`running:true` mientras busca) |
 | POST | `/api/reboot` | reiniciar |
+
+Los endpoints de prueba `/api/ai/test` y `/api/debug` estan deshabilitados por ahora.
 
 ## Configuracion
 
