@@ -102,6 +102,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
 - [x] Pantalla WiFi del panel: feedback de conexion con panel de exito, tecla de teclado funcional, tecla de confirmacion para conectar y boton Olvidar red.
+- [x] Monitor IA en la pantalla: sesiones activas de OpenCode, tarea actual, permisos, preguntas, badge en el dock y puente Python con token.
 
 ## Pendiente
 
@@ -113,6 +114,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [ ] Cache de historico por rango tambien en la pantalla (la web ya cachea).
 - [ ] Sparklines en la lista de 2-5 monedas.
 - [ ] Cache servidor por moneda/rango para reducir aun mas las peticiones a CoinGecko.
+- [ ] Adaptador Claude Code para el monitor IA con hooks HTTP (`PermissionRequest` y `AskUserQuestion`).
 - [ ] Verificacion SHA256 en OTA y, opcionalmente, token de subida.
 - [ ] Revisar estabilidad electrica: hubo reinicios bajo carga intensa por USB. Mitigado en parte: la captura ya no escribe en flash y las subidas avisan de usar 5V/2A.
 
@@ -125,7 +127,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Definir version del siguiente release: 1.3.0.
 - [x] Verificar en placa el paquete de mejoras (brillo 600 Hz, escaneo WiFi, PNG grandes, conversion de subidas).
 - [x] Crear tag `v1.3.0`.
-- [ ] Decidir version del siguiente release (1.3.1) para los fixes posteriores a 1.3.0.
+- [ ] Decidir version del siguiente release (1.3.1 o 1.4.0) para los fixes WiFi y el monitor IA posteriores a 1.3.0.
 
 ## Fuera de alcance
 
@@ -143,4 +145,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.3.0 cerrada; hay fixes posteriores sin tag (pantalla WiFi). Siguiente: decidir 1.3.1. Opcional: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.3.0 cerrada; hay fixes WiFi y el monitor IA posteriores sin tag. Siguiente: decidir 1.3.1/1.4.0 y probar permisos/preguntas reales desde el panel. Opcional: adaptador Claude, cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
