@@ -452,7 +452,7 @@ async function saveAi(){
   }catch(e){ setMsg('aiMsg',String(e),false); }
 }
 async function openAiTab(){
-  try{ await fetch('/api/tab?n=4'); setMsg('aiMsg','Monitor abierto en el panel.',true); }
+  try{ await fetch('/api/tab?n=3'); setMsg('aiMsg','Monitor abierto en el panel.',true); }
   catch(e){ setMsg('aiMsg',String(e),false); }
 }
 async function clearAiToken(){

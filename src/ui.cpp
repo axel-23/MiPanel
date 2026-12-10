@@ -1758,9 +1758,14 @@ static void buildAiTab(lv_obj_t* page) {
   aiPreview = mkLabel(aiPreviewBox, "Sin detalle reciente", &lv_font_montserrat_12, C_TEXT, 8, 17, 416, 26);
   lv_label_set_long_mode(aiPreview, LV_LABEL_LONG_DOT);
 
-  aiSessionStats = mkLabel(aiSessionCard, "", &lv_font_montserrat_12, C_MUTED, 12, 126, 366, 18);
+  aiSessionStats = mkLabel(aiSessionCard, "", &lv_font_montserrat_12, C_MUTED, 12, 126, 432, 18);
   lv_label_set_long_mode(aiSessionStats, LV_LABEL_LONG_DOT);
-  aiSessionMoreBtn = mkButton(aiSessionCard, "Ver", 388, 120, 56, 30, cbAiSessionDetail, nullptr);
+  aiSessionMoreBtn = mkButton(aiPreviewBox, "Ver", 380, 1, 44, 16, cbAiSessionDetail, nullptr);
+  if (aiSessionMoreBtn) {
+    lv_obj_t* moreLabel = lv_obj_get_child(aiSessionMoreBtn, 0);
+    if (moreLabel) lv_obj_set_style_text_font(moreLabel, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_radius(aiSessionMoreBtn, 7, 0);
+  }
   aiPaintButton(aiSessionMoreBtn, C_PANEL2, C_TEXT);
 
   aiActivityCard = aiMakeCard(aiScroll, 98, C_LINE);
@@ -2417,8 +2422,8 @@ static void dockSetActive(int n) {
 static void buildDock() {
   lv_obj_t* dock = mkPanel(scrMain, 12, 420, 456, 52, C_PANEL, 16);
   lv_obj_set_style_bg_opa(dock, LV_OPA_90, 0);
-  const char* icons[5] = {LV_SYMBOL_TINT, "$", LV_SYMBOL_IMAGE, LV_SYMBOL_SETTINGS, LV_SYMBOL_LIST};
-  const char* labels[5] = {"Clima", "Cripto", "Imagenes", "Ajustes", "IA"};
+  const char* icons[5] = {LV_SYMBOL_TINT, "$", LV_SYMBOL_IMAGE, LV_SYMBOL_LIST, LV_SYMBOL_SETTINGS};
+  const char* labels[5] = {"Clima", "Cripto", "Imagenes", "IA", "Ajustes"};
   for (int i = 0; i < 5; i++) {
     lv_obj_t* b = lv_btn_create(dock);
     dockBtn[i] = b;
@@ -2438,7 +2443,7 @@ static void buildDock() {
     lv_obj_set_style_text_font(dockText[i], &lv_font_montserrat_12, 0);
     lv_obj_align(dockText[i], LV_ALIGN_BOTTOM_MID, 0, -3);
     lv_obj_add_event_cb(b, cbDock, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-    if (i == 4) {
+    if (i == 3) {
       aiBadge = lv_obj_create(b);
       lv_obj_set_size(aiBadge, 8, 8);
       lv_obj_set_pos(aiBadge, 74, 3);
@@ -2535,7 +2540,7 @@ static void buildMainScreen() {
   pageImages = lv_obj_create(content);
   pageSettings = lv_obj_create(content);
   pageAi = lv_obj_create(content);
-  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageSettings, pageAi};
+  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageAi, pageSettings};
   for (int i = 0; i < 5; i++) {
     lv_obj_set_pos(pages[i], 0, 0);
     lv_obj_set_size(pages[i], 480, 380);
@@ -3217,8 +3222,8 @@ static void showPage(int n, bool fromRotation) {
   if (n > 4) n = 4;
   if (n != 1) s_detailIndex = -1;
   s_curTab = n;
-  aiMonitorSetActive(n == 4);
-  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageSettings, pageAi};
+  aiMonitorSetActive(n == 3);
+  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageAi, pageSettings};
   for (int i = 0; i < 5; i++) {
     if (!pages[i]) continue;
     if (i == n) lv_obj_clear_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
@@ -3237,8 +3242,8 @@ static void showPage(int n, bool fromRotation) {
   }
   if (!fromRotation) s_screenAt = millis();
   if (n == 1) updateCrypto();
-  if (n == 3) updateSettings();
-  if (n == 4) {
+  if (n == 4) updateSettings();
+  if (n == 3) {
     if (!s_aiBuilt) {
       buildAiTab(pageAi);
       s_aiBuilt = true;
@@ -3350,7 +3355,7 @@ void uiLoop() {
   }
 
   static uint32_t lastSettings = 0;
-  if (s_curTab == 3 && millis() - lastSettings >= 2000) {
+  if (s_curTab == 4 && millis() - lastSettings >= 2000) {
     lastSettings = millis();
     updateSettings();
   }
@@ -3412,7 +3417,7 @@ void uiLoop() {
       aiMonitorCopy(s_ai);
       updateAiPage();
       uiSetAiBadge(s_ai.pendingCount > 0);
-      if (s_ai.pendingCount > 0 && s_aiPendingSeen == 0 && s_curTab != 4 &&
+      if (s_ai.pendingCount > 0 && s_aiPendingSeen == 0 && s_curTab != 3 &&
           s_ai.configured && s_ai.online) {
         uiToast("IA: solicitud pendiente");
       }
