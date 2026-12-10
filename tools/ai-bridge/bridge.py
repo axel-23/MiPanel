@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -53,13 +54,210 @@ def log(msg: str) -> None:
     print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+def ascii_text(value) -> str:
+    if value is None:
+        return ""
+    text = unicodedata.normalize("NFKD", str(value))
+    return text.encode("ascii", "ignore").decode("ascii")
+
+
 def short(value, limit: int = 160) -> str:
     if value is None:
         return ""
-    text = str(value).replace("\r", " ").replace("\n", " ").strip()
+    text = ascii_text(value).replace("\r", " ").replace("\n", " ").strip()
     if len(text) <= limit:
         return text
     return text[: max(0, limit - 3)] + "..."
+
+
+# Colores elegidos para que se lean tanto en tema oscuro como claro.
+LVGL_HEAD_COLOR = "0EA5E9"
+LVGL_BOLD_COLOR = "0EA5E9"
+LVGL_CODE_COLOR = "D97706"
+LVGL_LINK_COLOR = "2563EB"
+LVGL_MUTED_COLOR = "64748B"
+
+_INLINE_RE = re.compile(
+    r"(`[^`\n]+`"
+    r"|!\[[^\]\n]*\]\([^)\n]*\)"
+    r"|\[[^\]\n]+\]\([^)\n]*\)"
+    r"|\*\*[^*\n]+\*\*"
+    r"|(?<!\w)__[^_\n]+__(?!\w)"
+    r"|~~[^~\n]+~~"
+    r"|(?<!\w)\*[^*\n]+\*(?!\w)"
+    r"|(?<!\w)_[^_\n]+_(?!\w)"
+    r"|<https?://[^>\s]+>)"
+)
+_LINK_RE = re.compile(r"^(!?)\[([^\]]*)\]\(([^)]*)\)$")
+
+
+def lvgl_escape_text(value) -> str:
+    """Escapa el caracter de comando de color de LVGL."""
+    return ascii_text(value).replace("#", "##")
+
+
+def _lvgl_escape(text: str) -> str:
+    return text.replace("#", "##")
+
+
+def _lvgl_color(text: str, color: str) -> str:
+    if not text:
+        return ""
+    # Un '#' literal dentro de un color rompe el estado interno de LVGL.
+    # Se cierra el color, se pinta el '#' como texto normal y se reabre.
+    parts = text.split("#")
+    out: list[str] = []
+    for index, part in enumerate(parts):
+        if part:
+            out.append(f"#{color} {part}#")
+        if index < len(parts) - 1:
+            out.append("##")
+    return "".join(out)
+
+
+def _strip_md(text: str) -> str:
+    text = re.sub(r"`([^`\n]*)`", r"\1", text)
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"(?<!\w)__([^_\n]+)__(?!\w)", r"\1", text)
+    text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
+    text = re.sub(r"~~([^~\n]+)~~", r"\1", text)
+    text = re.sub(r"(?<!\w)\*([^*\n]+)\*(?!\w)", r"\1", text)
+    text = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"\1", text)
+    return text
+
+
+def _inline_markdown(text: str) -> str:
+    out: list[str] = []
+    pos = 0
+    for match in _INLINE_RE.finditer(text):
+        out.append(_lvgl_escape(text[pos:match.start()]))
+        token = match.group(0)
+        if token.startswith("`") and token.endswith("`") and len(token) >= 2:
+            out.append(_lvgl_color(token[1:-1], LVGL_CODE_COLOR))
+        elif token.startswith("![") or token.startswith("["):
+            link = _LINK_RE.match(token)
+            if link:
+                image, label, url = link.groups()
+                label = _strip_md(label).strip()
+                url = url.strip()
+                shown = label or url
+                if label and url and label != url:
+                    shown = f"{label} ({url})"
+                if image:
+                    shown = "Imagen: " + shown
+                out.append(_lvgl_color(shown, LVGL_LINK_COLOR))
+            else:
+                out.append(_lvgl_escape(token))
+        elif token.startswith("**") and token.endswith("**"):
+            out.append(_lvgl_color(_strip_md(token[2:-2]).strip(), LVGL_BOLD_COLOR))
+        elif token.startswith("__") and token.endswith("__"):
+            out.append(_lvgl_color(_strip_md(token[2:-2]).strip(), LVGL_BOLD_COLOR))
+        elif token.startswith("~~") and token.endswith("~~"):
+            out.append(_lvgl_escape(_strip_md(token[2:-2])))
+        elif token.startswith("<http"):
+            out.append(_lvgl_color(token[1:-1], LVGL_LINK_COLOR))
+        elif token.startswith("*") and token.endswith("*"):
+            out.append(_lvgl_escape(_strip_md(token[1:-1])))
+        elif token.startswith("_") and token.endswith("_"):
+            out.append(_lvgl_escape(_strip_md(token[1:-1])))
+        else:
+            out.append(_lvgl_escape(token))
+        pos = match.end()
+    out.append(_lvgl_escape(text[pos:]))
+    return "".join(out)
+
+
+def markdown_to_lvgl(value, limit: int = 4096) -> str:
+    """Convierte Markdown a texto con etiquetas de color de LVGL.
+
+    Cada linea lleva sus etiquetas cerradas porque el dibujado de LVGL reinicia
+    el estado de color al empezar cada linea. El panel solo necesita un label
+    con recolor activado; no se crean objetos ni spans adicionales.
+    """
+    text = ascii_text(value or "")
+    text = text.replace("\r\n", "\n").replace("\r", "\n").expandtabs(4)
+    lines = text.split("\n")
+    out: list[str] = []
+    in_code = False
+    for raw in lines:
+        line = raw.rstrip()
+        stripped = line.lstrip()
+        fence = re.match(r"^(```+|~~~+)", stripped)
+        if fence:
+            if not in_code:
+                in_code = True
+                info = stripped[len(fence.group(1)):].strip("`~ ").strip()
+                out.append(_lvgl_color(("CODIGO " + info).strip(), LVGL_HEAD_COLOR))
+            else:
+                in_code = False
+                out.append("")
+            continue
+        if in_code:
+            out.append(_lvgl_color(line, LVGL_CODE_COLOR) if line else "")
+            continue
+        if not stripped:
+            out.append("")
+            continue
+
+        line = re.sub(r"<!--.*?-->", "", line)
+        line = re.sub(r"</?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?>", "", line)
+
+        if re.match(r"^\s*([-*_])(?:\s*\1){2,}\s*$", line):
+            out.append(_lvgl_color("-----", LVGL_MUTED_COLOR))
+            continue
+
+        heading = re.match(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$", line)
+        if heading:
+            content = _strip_md(heading.group(2)).strip()
+            if content:
+                out.append(_lvgl_color(content.upper(), LVGL_HEAD_COLOR))
+            continue
+
+        quote = re.match(r"^\s*>\s?(.*)$", line)
+        if quote:
+            out.append("> " + _inline_markdown(quote.group(1)))
+            continue
+
+        if ("|" in line and
+                re.match(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$", line)):
+            out.append(_lvgl_color("-----", LVGL_MUTED_COLOR))
+            continue
+
+        if stripped.startswith("|") or (stripped.count("|") >= 2 and stripped.endswith("|")):
+            cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+            out.append(_inline_markdown(" | ".join(cells)))
+            continue
+
+        item = re.match(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$", line)
+        if item:
+            indent, marker, content = item.groups()
+            marker = "-" if marker in ("-", "*", "+") else marker
+            out.append(indent + marker + " " + _inline_markdown(content))
+            continue
+
+        out.append(_inline_markdown(line))
+
+    collapsed: list[str] = []
+    for line in out:
+        if line == "" and collapsed and collapsed[-1] == "":
+            continue
+        collapsed.append(line)
+    while collapsed and collapsed[0] == "":
+        collapsed.pop(0)
+    while collapsed and collapsed[-1] == "":
+        collapsed.pop()
+
+    kept: list[str] = []
+    total = 0
+    for line in collapsed:
+        if total + len(line) + 1 > limit:
+            kept.append("...")
+            break
+        kept.append(line)
+        total += len(line) + 1
+    return "\n".join(kept)
+
 
 
 def first(data: dict, *keys):
@@ -72,7 +270,8 @@ def first(data: dict, *keys):
 def token_total(tokens) -> int:
     if not isinstance(tokens, dict):
         return 0
-    return int(tokens.get("input") or 0) + int(tokens.get("output") or 0)
+    return (int(tokens.get("input") or 0) + int(tokens.get("output") or 0) +
+            int(tokens.get("reasoning") or 0))
 
 
 def risk_level(action, resources, message: str = "") -> str:
@@ -267,9 +466,11 @@ class Bridge:
                 "detail": "",
                 "detailKind": "",
                 "tokensTotal": 0,
-                "taskTokenStart": None,
                 "taskTokens": 0,
+                "tokensPerSec": 0.0,
                 "taskStartedAt": 0.0,
+                "messageStats": {},
+                "messageStatsKey": 0.0,
                 "taskElapsed": 0,
                 "outcome": "",
                 "messagesAt": 0.0,
@@ -307,9 +508,6 @@ class Bridge:
     def apply_session_meta(self, session: dict, item: dict, current: float) -> None:
         tokens = token_total(item.get("tokens"))
         session["tokensTotal"] = tokens
-        if session.get("taskTokenStart") is None:
-            session["taskTokenStart"] = tokens
-        session["taskTokens"] = max(0, tokens - int(session.get("taskTokenStart") or 0))
 
         outcome = str(item.get("outcome") or "")
         if outcome:
@@ -323,6 +521,8 @@ class Bridge:
         time_info = item.get("time") if isinstance(item.get("time"), dict) else {}
         busy = time_info.get("busy") or 0
         idle = time_info.get("idle") or 0
+        if isinstance(busy, (int, float)) and busy:
+            session["taskStartedAt"] = float(busy) / 1000.0
         if session.get("status") == "running" and isinstance(busy, (int, float)) and busy:
             session["taskElapsed"] = int(max(0, current * 1000 - busy) / 1000)
         elif (isinstance(idle, (int, float)) and idle and
@@ -341,7 +541,7 @@ class Bridge:
         if not session.get("agents"):
             session["agents"] = session.get("agent") or ""
 
-    def refresh_messages(self, current: float) -> None:
+    def refresh_messages(self, current: float, force: bool = False) -> None:
         with self.lock:
             sessions = list(self.sessions.values())
         for session in sessions:
@@ -349,16 +549,70 @@ class Bridge:
             if not sid:
                 continue
             interval = self.cfg["message_refresh_ms"] if session.get("status") == "running" else self.cfg["message_idle_refresh_ms"]
-            if current - float(session.get("messagesAt") or 0) < interval / 1000.0:
+            if not force and current - float(session.get("messagesAt") or 0) < interval / 1000.0:
                 continue
-            data, err = self.run_cli(["api", "get", f"/api/session/{sid}/message?limit=3"])
+            task_start = float(session.get("taskStartedAt") or 0.0)
+            stats_key = round(task_start, 3)
+            stats = session.get("messageStats")
+            if not isinstance(stats, dict):
+                stats = {}
+                session["messageStats"] = stats
+            if round(float(session.get("messageStatsKey") or 0.0), 3) != stats_key:
+                stats.clear()
+                session["messageStatsKey"] = stats_key
+            # Al reiniciar el puente hay que reconstruir el acumulado de la
+            # tarea; luego basta con refrescar los ultimos mensajes.
+            limit = 100 if not stats else 3
+            data, err = self.run_cli(["api", "get", f"/api/session/{sid}/message?limit={limit}"])
             if err or not data:
                 continue
             items = data.get("data") if isinstance(data, dict) else data
             if not isinstance(items, list) or not items:
                 continue
 
-            latest = None
+            for message in items:
+                if not isinstance(message, dict) or message.get("type") != "assistant":
+                    continue
+                tokens = message.get("tokens")
+                if not isinstance(tokens, dict):
+                    continue
+                created = message_created(message) / 1000.0
+                if task_start and created and created < task_start - 1.0:
+                    continue
+                gen_tokens = int(tokens.get("output") or 0) + int(tokens.get("reasoning") or 0)
+                task_tokens_item = (int(tokens.get("input") or 0) +
+                                    int(tokens.get("output") or 0) +
+                                    int(tokens.get("reasoning") or 0))
+                # La tasa real de OpenCode mide solo el tiempo generando
+                # (reasoning/texto), no las esperas de herramientas.
+                duration_ms = 0.0
+                parts = message.get("content") if isinstance(message.get("content"), list) else []
+                for part in parts:
+                    if not isinstance(part, dict):
+                        continue
+                    if part.get("type") not in ("reasoning", "text"):
+                        continue
+                    part_time = part.get("time") if isinstance(part.get("time"), dict) else {}
+                    started = part_time.get("created")
+                    finished = part_time.get("completed")
+                    if (isinstance(started, (int, float)) and isinstance(finished, (int, float)) and
+                            finished > started):
+                        duration_ms += float(finished - started)
+                if duration_ms <= 0:
+                    gen_tokens = 0
+                key = str(message.get("id") or message_created(message))
+                stats[key] = {
+                    "tokens": task_tokens_item,
+                    "gen": gen_tokens,
+                    "ms": duration_ms,
+                }
+
+            task_tokens = sum(int(value.get("tokens") or 0) for value in stats.values())
+            gen_tokens = sum(int(value.get("gen") or 0) for value in stats.values())
+            gen_ms = sum(float(value.get("ms") or 0.0) for value in stats.values())
+            tokens_per_sec = (gen_tokens / (gen_ms / 1000.0)) if gen_ms > 0 else 0.0
+
+            assistant_items: list[dict] = []
             agents: list[str] = []
             for message in items:
                 if not isinstance(message, dict) or message.get("type") != "assistant":
@@ -366,10 +620,11 @@ class Bridge:
                 agent = str(message.get("agent") or "").strip()
                 if agent and agent not in agents:
                     agents.append(agent)
-                if latest is None or message_created(message) >= message_created(latest):
-                    latest = message
-            if latest is None:
+                assistant_items.append(message)
+            if not assistant_items:
                 continue
+            assistant_items.sort(key=message_created, reverse=True)
+            latest = assistant_items[0]
 
             parts = latest.get("content") if isinstance(latest.get("content"), list) else []
             running_tool = None
@@ -398,6 +653,37 @@ class Bridge:
                     state = part.get("state") if isinstance(part.get("state"), dict) else {}
                     if state.get("status") in ("running", "started", "pending"):
                         running_tool = part
+                        break
+
+            # Si el mensaje mas reciente no trae texto (por ejemplo, solo una
+            # herramienta), usa la ultima respuesta de texto anterior.
+            if not texts and not running_tool:
+                for message in assistant_items[1:]:
+                    prev_parts = message.get("content") if isinstance(message.get("content"), list) else []
+                    for part in prev_parts:
+                        if not isinstance(part, dict):
+                            continue
+                        if part.get("type") == "text":
+                            text = str(part.get("text") or "").strip()
+                            if text:
+                                texts.append(text)
+                    if texts:
+                        break
+            if not last_text:
+                for message in assistant_items[1:]:
+                    prev_parts = message.get("content") if isinstance(message.get("content"), list) else []
+                    for part in reversed(prev_parts):
+                        if isinstance(part, dict) and part.get("type") == "text" and not last_text:
+                            last_text = str(part.get("text") or "").strip()
+                    if last_text:
+                        break
+            if not last_reason:
+                for message in assistant_items[1:]:
+                    prev_parts = message.get("content") if isinstance(message.get("content"), list) else []
+                    for part in reversed(prev_parts):
+                        if isinstance(part, dict) and part.get("type") == "reasoning" and not last_reason:
+                            last_reason = str(part.get("text") or "").strip()
+                    if last_reason:
                         break
 
             phase = session.get("phase") or ""
@@ -438,7 +724,7 @@ class Bridge:
                 detail = "\n\n".join(texts) if texts else last_reason
             if not detail:
                 detail = preview
-            detail = detail[:4096]
+            detail = ascii_text(detail)[:4096]
             agents_text = " + ".join(agents[:3]) if agents else (session.get("agent") or "")
 
             with self.lock:
@@ -451,6 +737,8 @@ class Bridge:
                 session["detail"] = detail
                 session["detailKind"] = kind
                 session["agents"] = short(agents_text, 60)
+                session["taskTokens"] = task_tokens
+                session["tokensPerSec"] = round(tokens_per_sec, 1)
                 session["messagesAt"] = current
                 created = message_created(latest) / 1000.0
                 if created > float(session.get("lastEventAt") or 0):
@@ -592,7 +880,15 @@ class Bridge:
             if etype in ("session.tool.success", "session.tool.failed"):
                 if sid:
                     session = self.update_session_from_event(sid, data)
-                    session["lastEvent"] = etype.replace("session.", "")
+                    done = "completada" if etype == "session.tool.success" else "fallida"
+                    task = str(session.get("task") or "").strip()
+                    name = str(first(data, "name", "tool", "toolName") or "").strip()
+                    if task:
+                        session["lastEvent"] = f"{task} ({done})"
+                    elif name:
+                        session["lastEvent"] = f"Herramienta {name} {done}"
+                    else:
+                        session["lastEvent"] = f"Herramienta {done}"
                     session["lastEventAt"] = now()
                     session["status"] = "running"
                 self.set_event("Herramienta completada" if etype == "session.tool.success" else "Herramienta fallida")
@@ -752,9 +1048,11 @@ class Bridge:
             for sid in active:
                 session = self.ensure_session(sid, self.titles.get(sid))
                 if session.get("status") != "running":
-                    session["taskTokenStart"] = session.get("tokensTotal") or 0
                     session["taskTokens"] = 0
-                    session["taskStartedAt"] = now()
+                    session["tokensPerSec"] = 0.0
+                    session["taskStartedAt"] = 0.0
+                    session["messageStats"] = {}
+                    session["messageStatsKey"] = 0.0
                     session["taskElapsed"] = 0
                     session["phase"] = "thinking"
                     session["preview"] = ""
@@ -774,11 +1072,6 @@ class Bridge:
             for sid, session in list(self.sessions.items()):
                 if sid not in active and session.get("status") == "running":
                     session["status"] = "idle"
-                    session["taskTokens"] = max(
-                        0,
-                        int(session.get("tokensTotal") or 0) -
-                        int(session.get("taskTokenStart") or 0),
-                    )
                     if session.get("phase") in ("", "thinking", "responding", "executing", "tool"):
                         session["phase"] = "done" if session.get("outcome") in ("succeeded", "failed") else "waiting"
             for sid, session in self.sessions.items():
@@ -937,6 +1230,7 @@ class Bridge:
                     "previewKind": session.get("previewKind") or "tool",
                     "agents": short(session.get("agents") or session.get("agent") or "", 60),
                     "tokens": int(session.get("taskTokens") or 0),
+                    "tokPerSec": round(float(session.get("tokensPerSec") or 0.0), 1),
                     "elapsed": int(session.get("taskElapsed") or 0),
                     "outcome": session.get("outcome") or "",
                 })
@@ -967,22 +1261,34 @@ class Bridge:
         return result
 
     def detail_snapshot(self, sid: str) -> dict:
+        # Fuerza un refresco del ultimo mensaje para que el detalle no vaya con
+        # el retraso del sondeo de fondo.
+        try:
+            self.refresh_messages(now(), force=True)
+        except Exception:
+            pass
         with self.lock:
             session = self.sessions.get(sid)
             if not session:
                 return {"ok": False, "error": "sesion no encontrada"}
             detail = str(session.get("detail") or session.get("preview") or
                          session.get("lastEvent") or session.get("task") or "")
+            kind = session.get("detailKind") or session.get("previewKind") or "text"
+            if kind == "tool":
+                text = lvgl_escape_text(detail)[:3600]
+            else:
+                text = markdown_to_lvgl(detail, 3600)
             return {
                 "ok": True,
                 "id": sid,
                 "title": short(session.get("title") or "", 60),
-                "kind": session.get("detailKind") or session.get("previewKind") or "text",
-                "text": detail[:4096],
+                "kind": kind,
+                "text": text,
                 "phase": session.get("phase") or "",
                 "project": short(session.get("project") or "", 40),
                 "agents": short(session.get("agents") or session.get("agent") or "", 60),
                 "tokens": int(session.get("taskTokens") or 0),
+                "tokPerSec": round(float(session.get("tokensPerSec") or 0.0), 1),
                 "elapsed": int(session.get("taskElapsed") or 0),
                 "outcome": session.get("outcome") or "",
             }
@@ -1032,6 +1338,17 @@ class Bridge:
             "--data",
             body,
         ])
+        # Algunas versiones nuevas de OpenCode cambiaron la clave del cuerpo
+        # de "decision" a "reply". Reintenta solo ante ese error de esquema.
+        if err and "Missing key" in err and "reply" in err:
+            body = json.dumps({"reply": decision})
+            _, err = self.run_cli([
+                "api",
+                "post",
+                f"/api/session/{pending['sessionID']}/permission/{rid}/reply",
+                "--data",
+                body,
+            ])
         if err:
             return 502, {"ok": False, "error": short(err, 200)}
         with self.lock:
@@ -1047,6 +1364,15 @@ class Bridge:
             pending = self.forms.get(fid)
         if not pending:
             return 404, {"ok": False, "error": "formulario pendiente no encontrado"}
+        answer = dict(answer)
+        # OpenCode espera un array para los campos multiselect. Acepta un
+        # valor suelto para no romper paneles antiguos.
+        for field in pending.get("fields") or []:
+            if not isinstance(field, dict) or field.get("type") != "multiselect":
+                continue
+            key = field.get("key")
+            if key in answer and not isinstance(answer[key], list):
+                answer[key] = [answer[key]]
         body = json.dumps({"answer": answer}, ensure_ascii=False)
         _, err = self.run_cli([
             "api",

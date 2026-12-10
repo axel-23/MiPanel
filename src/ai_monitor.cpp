@@ -185,6 +185,7 @@ static void fillState(DynamicJsonDocument& doc, AiState& next) {
     info.previewKind = s["previewKind"] | "";
     info.agents = s["agents"] | "";
     info.tokens = s["tokens"] | 0;
+    info.tokPerSec = s["tokPerSec"] | 0.0f;
     info.elapsed = s["elapsed"] | 0;
     info.outcome = s["outcome"] | "";
   }
@@ -307,7 +308,7 @@ static void fetchDetail() {
     return;
   }
 
-  static DynamicJsonDocument doc(6144);
+  static DynamicJsonDocument doc(8192);
   doc.clear();
   int code = 0;
   String err;
@@ -487,7 +488,7 @@ void aiMonitorCopy(AiState& out) {
   xSemaphoreGive(s_mutex);
 }
 
-void aiMonitorRequestDetail(const String& sessionID) {
+void aiMonitorRequestDetail(const String& sessionID, bool force) {
   if (!s_mutex || !sessionID.length()) return;
   xSemaphoreTake(s_mutex, portMAX_DELAY);
   if (s_detailSession != sessionID) {
@@ -496,7 +497,7 @@ void aiMonitorRequestDetail(const String& sessionID) {
     s_detailText = "";
     s_detailReady = false;
   }
-  if (!s_detailReady) s_detailLoading = true;
+  if (force || !s_detailReady) s_detailLoading = true;
   bumpLocked();
   xSemaphoreGive(s_mutex);
 }
