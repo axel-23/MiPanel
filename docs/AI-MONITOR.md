@@ -1,14 +1,14 @@
 # Monitor IA
 
-Pestana **IA** del panel y puente local para controlar sesiones de OpenCode desde
-el 480x480.
+Pestana **IA** del panel y puente local para controlar sesiones de OpenCode y
+Claude Code desde el 480x480.
 
 ## Que hace
 
-- Muestra las sesiones activas de OpenCode y la tarea actual.
+- Muestra las sesiones activas de OpenCode y Claude Code y la tarea actual.
 - Permite cambiar entre sesiones activas.
 - Muestra permisos pendientes con **Permitir**, **Siempre** y **Denegar**.
-- Permite responder preguntas de OpenCode con opciones, si/no o texto libre.
+- Permite responder preguntas con opciones, si/no o texto libre.
 - Avisa con un badge en el dock cuando hay una solicitud pendiente.
 
 El monitor **no llama a ningun modelo** ni consume tokens/creditos por si
@@ -18,19 +18,20 @@ de permisos/formularios.
 ## Arquitectura
 
 ```text
-OpenCode (PC)
-  ├─ opencode-cli api ...        (REST autenticado)
-  └─ opencode-cli api /api/event (SSE)
-                 │
-                 ▼
-      tools/ai-bridge/bridge.py  (LAN :8787, token)
-                 │  HTTP JSON compacto
-                 ▼
-      MiPanel 480x480 · pestana IA
+OpenCode (PC)                    Claude Code (PC)
+  ├─ opencode-cli api ...          ├─ hooks locales
+  └─ opencode-cli api /api/event   └─ claude_hook.py
+                 │                       │
+                 └──────────┬────────────┘
+                            ▼
+                 tools/ai-bridge/bridge.py  (LAN :8787, token)
+                            │  HTTP JSON compacto
+                            ▼
+                 MiPanel 480x480 · pestana IA
 ```
 
-El panel no guarda credenciales de OpenCode. El puente usa `opencode-cli` y
-expone un API pequeno con token.
+El panel no guarda credenciales de OpenCode ni de Claude. El puente usa
+`opencode-cli` y los hooks locales, y expone un API pequeno con token.
 
 ## Puente
 
@@ -47,6 +48,7 @@ Ruta: `tools/ai-bridge/`.
   - `GET /detail?session=<id>`
   - `POST /permission`
   - `POST /form`
+  - `POST /claude/hook` (interno de los hooks de Claude)
 - `/state` incluye `lastEventAt`, `lastEventAge`, `project`, `phase`, `preview`,
   `previewKind`, `agents`, `tokens`, `elapsed` y `outcome` por sesion.
 - El puente sigue el ultimo mensaje de OpenCode (razonamiento, texto y
@@ -129,15 +131,39 @@ pregunta desbloquea el turno, pero no crea una peticion adicional al modelo.
 
 ## Claude Code
 
-La primera fase integra solo OpenCode. Claude Code puede anadirse despues con
-hooks HTTP (`PermissionRequest`, `PreToolUse` sobre `AskUserQuestion`) sobre el
-mismo puente; la UI del panel no cambia.
+Claude Code se integra con hooks locales. El instalador mergea los eventos en
+`~/.claude/settings.json` y deja un respaldo:
+
+```bash
+cd tools/ai-bridge
+python3 install_claude_hooks.py
+```
+
+`claude_hook.py` reenvia `SessionStart`, `UserPromptSubmit`, `PreToolUse`,
+`PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`,
+`Notification`, `PreCompact` y `SubagentStop`.
+
+- El puente mezcla las sesiones de Claude con las de OpenCode.
+- El titulo, modelo, tokens y detalle se leen del transcript local.
+- Los permisos se responden con **Permitir / Denegar**. **Siempre** no se
+  muestra para Claude.
+- `AskUserQuestion` con una sola pregunta se responde desde el panel; si hay
+  varias, Claude muestra su dialogo normal.
+- Si el panel no responde en 90 s, el hook no emite decision y Claude vuelve a
+  su dialogo normal.
+- Para quitar los hooks: `python3 install_claude_hooks.py --remove`.
+
+La UI del panel no cambia: el puente presenta Claude con el mismo formato de
+sesion, permisos y formularios.
 
 ## Limitaciones
 
 - El puente debe estar accesible por IP en la LAN; no hay descubrimiento mDNS
   en esta fase.
 - Los formularios de varios campos o tipos complejos se responden en el PC.
+- En Claude, las preguntas con varias preguntas a la vez se responden en el PC.
+- La velocidad `tok/s` se calcula para OpenCode; en Claude se muestran los
+  tokens de la tarea pero no una tasa fiable.
 - La captura de pantalla y el monitor no incluyen el contenido completo de la
   conversacion, solo estado, tarea y solicitudes pendientes.
 - El SSE de OpenCode puede perder eventos durante una desconexion; el puente

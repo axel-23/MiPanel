@@ -114,7 +114,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [ ] Cache de historico por rango tambien en la pantalla (la web ya cachea).
 - [ ] Sparklines en la lista de 2-5 monedas.
 - [ ] Cache servidor por moneda/rango para reducir aun mas las peticiones a CoinGecko.
-- [ ] Adaptador Claude Code para el monitor IA con hooks HTTP (`PermissionRequest` y `AskUserQuestion`).
+- [x] Adaptador Claude Code para el monitor IA con hooks HTTP (`PermissionRequest` y `AskUserQuestion`).
 - [ ] Verificacion SHA256 en OTA y, opcionalmente, token de subida.
 - [ ] Revisar estabilidad electrica: hubo reinicios bajo carga intensa por USB. Mitigado en parte: la captura ya no escribe en flash y las subidas avisan de usar 5V/2A.
 
@@ -147,4 +147,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.4.0 cerrada con el monitor IA completo (sesiones, permisos, preguntas, fase, tokens, agentes y detalle). Siguiente: adaptador Claude Code, cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.4.0 cerrada con el monitor IA completo (sesiones, permisos, preguntas, fase, tokens, agentes y detalle). Adaptador Claude Code integrado con hooks. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
