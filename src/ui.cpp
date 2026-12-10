@@ -216,6 +216,7 @@ static lv_obj_t* aiDetailTag = nullptr;
 static lv_obj_t* aiDetailText = nullptr;
 static String    s_aiDetailId;
 static uint32_t  s_aiDetailAt = 0;
+static String    s_aiDetailShown;
 static lv_obj_t* aiReqModal = nullptr;
 static lv_obj_t* aiReqKind = nullptr;
 static lv_obj_t* aiReqSession = nullptr;
@@ -1398,6 +1399,81 @@ static void cbAiDetailClose(lv_event_t*) {
   if (aiDetailModal) lv_obj_add_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
 }
 
+static bool aiHex6(const String& text, uint32_t& value) {
+  if (text.length() != 6) return false;
+  value = 0;
+  for (size_t i = 0; i < 6; i++) {
+    char c = text[i];
+    int digit;
+    if (c >= '0' && c <= '9') digit = c - '0';
+    else if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
+    else if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
+    else return false;
+    value = (value << 4) | (uint32_t)digit;
+  }
+  return true;
+}
+
+static void aiAddDetailSpan(const String& text, uint32_t color) {
+  if (!aiDetailText || !text.length()) return;
+  lv_span_t* span = lv_spangroup_new_span(aiDetailText);
+  if (!span) return;
+  lv_span_set_text(span, text.c_str());
+  lv_style_set_text_font(&span->style, &lv_font_montserrat_12);
+  lv_style_set_text_color(&span->style, lv_color_hex(color));
+}
+
+static void aiSetDetailRich(const String& text) {
+  if (!aiDetailText) return;
+  if (s_aiDetailShown == text) return;
+  s_aiDetailShown = text;
+
+  while (lv_spangroup_get_child_cnt(aiDetailText) > 0) {
+    lv_spangroup_del_span(aiDetailText, lv_spangroup_get_child(aiDetailText, 0));
+  }
+
+  uint32_t color = C_TEXT;
+  bool inColor = false;
+  String part;
+  part.reserve(text.length());
+  for (size_t i = 0; i < text.length(); i++) {
+    char c = text[i];
+    if (c == '#') {
+      if (i + 1 < text.length() && text[i + 1] == '#') {
+        part += '#';
+        i++;
+        continue;
+      }
+      if (!inColor && i + 7 < text.length() && text[i + 7] == ' ') {
+        String hex = text.substring(i + 1, i + 7);
+        uint32_t value = 0;
+        if (aiHex6(hex, value)) {
+          aiAddDetailSpan(part, color);
+          part = "";
+          color = value;
+          inColor = true;
+          i += 7;
+          continue;
+        }
+      }
+      if (inColor) {
+        aiAddDetailSpan(part, color);
+        part = "";
+        color = C_TEXT;
+        inColor = false;
+        continue;
+      }
+      part += '#';
+    } else {
+      part += c;
+    }
+  }
+  aiAddDetailSpan(part, color);
+  if (lv_spangroup_get_child_cnt(aiDetailText) == 0) {
+    aiAddDetailSpan("Sin detalle reciente.", C_MUTED);
+  }
+}
+
 static void aiUpdateDetailModal() {
   if (!aiDetailModal || lv_obj_has_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN)) return;
   int selected = aiSelectedIndex();
@@ -1459,13 +1535,7 @@ static void aiUpdateDetailModal() {
   if (!ready) text.replace("#", "##");
   if (!text.length()) text = "Sin detalle reciente.";
   aiSetLabel(aiDetailTag, aiPreviewName(kind, done), aiPreviewColor(kind));
-  if (aiDetailText) {
-    const char* current = lv_label_get_text(aiDetailText);
-    if (!current || strcmp(current, text.c_str()) != 0) {
-      lv_label_set_text(aiDetailText, text.c_str());
-    }
-    lv_obj_set_style_text_color(aiDetailText, lv_color_hex(C_TEXT), 0);
-  }
+  aiSetDetailRich(text);
 }
 
 static void cbAiSessionDetail(lv_event_t*) {
@@ -1812,11 +1882,12 @@ static void buildAiTab(lv_obj_t* page) {
   lv_obj_set_style_pad_all(detailBox, 8, 0);
   lv_obj_set_scroll_dir(detailBox, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(detailBox, LV_SCROLLBAR_MODE_AUTO);
-  aiDetailText = lv_label_create(detailBox);
+  aiDetailText = lv_spangroup_create(detailBox);
   lv_obj_set_width(aiDetailText, 420);
-  lv_label_set_text(aiDetailText, "");
-  lv_label_set_long_mode(aiDetailText, LV_LABEL_LONG_WRAP);
-  lv_label_set_recolor(aiDetailText, true);
+  lv_obj_set_height(aiDetailText, LV_SIZE_CONTENT);
+  lv_spangroup_set_mode(aiDetailText, LV_SPAN_MODE_BREAK);
+  lv_spangroup_set_overflow(aiDetailText, LV_SPAN_OVERFLOW_CLIP);
+  lv_spangroup_set_align(aiDetailText, LV_TEXT_ALIGN_LEFT);
   lv_obj_set_style_text_font(aiDetailText, &lv_font_montserrat_12, 0);
   lv_obj_set_style_text_color(aiDetailText, lv_color_hex(C_TEXT), 0);
 
@@ -2300,6 +2371,7 @@ static void aiResetObjects() {
   aiDetailText = nullptr;
   s_aiDetailId = "";
   s_aiDetailAt = 0;
+  s_aiDetailShown = "";
   aiReqModal = nullptr;
   aiReqKind = nullptr;
   aiReqSession = nullptr;
