@@ -215,6 +215,7 @@ static lv_obj_t* aiDetailStats = nullptr;
 static lv_obj_t* aiDetailTag = nullptr;
 static lv_obj_t* aiDetailText = nullptr;
 static String    s_aiDetailId;
+static uint32_t  s_aiDetailAt = 0;
 static lv_obj_t* aiReqModal = nullptr;
 static lv_obj_t* aiReqKind = nullptr;
 static lv_obj_t* aiReqSession = nullptr;
@@ -244,6 +245,7 @@ static String     s_aiActionId;
 static String     s_aiShownReqId;
 static String     s_aiDismissedId;
 static uint16_t   s_aiPendingSeen = 0;
+static String     s_aiErrorShown;
 static uint32_t   s_aiActionAt = 0;
 static bool       s_aiBusy = false;
 static bool       s_aiKbRemove = false;
@@ -1182,6 +1184,12 @@ static String aiTokensText(uint32_t tokens) {
   return String(buf);
 }
 
+static String aiRateText(float rate) {
+  char buf[24];
+  snprintf(buf, sizeof(buf), "%.1f tok/s", (double)rate);
+  return String(buf);
+}
+
 static const char* aiPhaseName(const String& phase, const String& status, const String& outcome) {
   if (phase == "thinking") return "Pensando";
   if (phase == "responding") return "Respondiendo";
@@ -1386,6 +1394,7 @@ static void cbAiList(lv_event_t*) {
 }
 
 static void cbAiDetailClose(lv_event_t*) {
+  s_aiDetailAt = 0;
   if (aiDetailModal) lv_obj_add_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -1398,6 +1407,10 @@ static void aiUpdateDetailModal() {
   }
   AiSessionInfo& info = s_ai.sessions[selected];
   bool done = (info.phase == "done");
+  if (!done && millis() - s_aiDetailAt >= 4000) {
+    s_aiDetailAt = millis();
+    aiMonitorRequestDetail(info.id, true);
+  }
   aiSetLabel(aiDetailKind, done ? "RESUMEN" : "SESION", done ? C_ACCENT : C_MUTED);
 
   const char* stateText = "EN REPOSO";
@@ -1434,21 +1447,33 @@ static void aiUpdateDetailModal() {
     stats += aiTokensText(info.tokens);
     stats += " tok";
   }
+  if (info.tokPerSec > 0.0f) {
+    if (stats.length()) stats += "  ";
+    stats += aiRateText(info.tokPerSec);
+  }
   aiSetLabel(aiDetailStats, stats.length() ? stats : "Sin datos de la tarea", C_MUTED);
 
   bool ready = aiMonitorDetailReady(info.id);
   String kind = ready ? aiMonitorDetailKind() : info.previewKind;
   String text = ready ? aiMonitorDetailText() : info.preview;
+  if (!ready) text.replace("#", "##");
   if (!text.length()) text = "Sin detalle reciente.";
   aiSetLabel(aiDetailTag, aiPreviewName(kind, done), aiPreviewColor(kind));
-  aiSetLabel(aiDetailText, text, C_TEXT);
+  if (aiDetailText) {
+    const char* current = lv_label_get_text(aiDetailText);
+    if (!current || strcmp(current, text.c_str()) != 0) {
+      lv_label_set_text(aiDetailText, text.c_str());
+    }
+    lv_obj_set_style_text_color(aiDetailText, lv_color_hex(C_TEXT), 0);
+  }
 }
 
 static void cbAiSessionDetail(lv_event_t*) {
   int selected = aiSelectedIndex();
   if (selected < 0) return;
   s_aiDetailId = s_ai.sessions[selected].id;
-  aiMonitorRequestDetail(s_aiDetailId);
+  s_aiDetailAt = millis();
+  aiMonitorRequestDetail(s_aiDetailId, true);
   aiUpdateDetailModal();
   if (aiDetailModal) {
     lv_obj_clear_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
@@ -1511,6 +1536,10 @@ static void cbAiOption(lv_event_t* e) {
   DynamicJsonDocument doc(256);
   if (field.type == "boolean") {
     doc[field.key] = (idx == 0);
+  } else if (field.type == "multiselect") {
+    if (idx < 0 || idx >= field.optionCount) return;
+    JsonArray arr = doc.createNestedArray(field.key);
+    arr.add(field.options[idx].value);
   } else {
     if (idx < 0 || idx >= field.optionCount) return;
     doc[field.key] = field.options[idx].value;
@@ -1548,7 +1577,10 @@ static void cbAiKbSend(lv_event_t*) {
   if (field.type == "number") doc[field.key] = text.toFloat();
   else if (field.type == "integer") doc[field.key] = text.toInt();
   else if (field.type == "boolean") doc[field.key] = (text == "true" || text == "1" || text == "si");
-  else doc[field.key] = text;
+  else if (field.type == "multiselect") {
+    JsonArray arr = doc.createNestedArray(field.key);
+    arr.add(text);
+  } else doc[field.key] = text;
   String answer;
   serializeJson(doc, answer);
   if (aiMonitorReplyForm(s_ai.form.id, answer)) {
@@ -1784,6 +1816,7 @@ static void buildAiTab(lv_obj_t* page) {
   lv_obj_set_width(aiDetailText, 420);
   lv_label_set_text(aiDetailText, "");
   lv_label_set_long_mode(aiDetailText, LV_LABEL_LONG_WRAP);
+  lv_label_set_recolor(aiDetailText, true);
   lv_obj_set_style_text_font(aiDetailText, &lv_font_montserrat_12, 0);
   lv_obj_set_style_text_color(aiDetailText, lv_color_hex(C_TEXT), 0);
 
@@ -2031,6 +2064,10 @@ static void updateAiPage() {
       stats += aiTokensText(info.tokens);
       stats += " tok";
     }
+    if (info.tokPerSec > 0.0f) {
+      if (stats.length()) stats += "  ";
+      stats += aiRateText(info.tokPerSec);
+    }
     if (agents.length()) {
       if (stats.length()) stats += "  ";
       stats += agents;
@@ -2180,6 +2217,15 @@ static void updateAiPage() {
 
   aiUpdateDetailModal();
 
+  if (s_ai.error.length() && s_ai.error != s_aiErrorShown) {
+    s_aiErrorShown = s_ai.error;
+    String msg = String("IA: ") + s_ai.error;
+    if (msg.length() > 80) msg = msg.substring(0, 77) + "...";
+    uiToast(msg.c_str());
+  } else if (!s_ai.error.length()) {
+    s_aiErrorShown = "";
+  }
+
   bool listOpen = aiModal && !lv_obj_has_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
   bool reqOpen = aiReqModal && !lv_obj_has_flag(aiReqModal, LV_OBJ_FLAG_HIDDEN);
   if (listOpen && !reqOpen) aiShowSessionList(false);
@@ -2253,6 +2299,7 @@ static void aiResetObjects() {
   aiDetailTag = nullptr;
   aiDetailText = nullptr;
   s_aiDetailId = "";
+  s_aiDetailAt = 0;
   aiReqModal = nullptr;
   aiReqKind = nullptr;
   aiReqSession = nullptr;
