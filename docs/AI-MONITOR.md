@@ -46,6 +46,8 @@ Ruta: `tools/ai-bridge/`.
   - `GET /pending`
   - `POST /permission`
   - `POST /form`
+- `/state` incluye `lastEventAt` y `lastEventAge` por sesion para ordenar y
+  mostrar la antiguedad de la ultima actividad.
 
 Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
 
@@ -56,8 +58,13 @@ Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
   memoria a los TLS de clima/cripto.
 - Cabecera con **pill de estado** (Conectado / Sin conexion / Sin OpenCode),
   boton **Lista** de sesiones y **Act.** para refrescar.
-- Chips de sesiones con punto de estado; el boton **Lista** abre una hoja con
-  todas las sesiones activas.
+- Chips de sesiones con punto de estado: **maximo 3**, la seleccionada y las
+  dos con actividad mas reciente. El boton **Lista** muestra el total y abre
+  una hoja con todas las sesiones.
+- La hoja **Lista** ordena la pendiente primero, luego la seleccionada y
+  despues por actividad reciente. Cada fila muestra agente, estado y
+  antiguedad; se desplaza sola a la sesion seleccionada y se refresca si
+  llega estado nuevo.
 - **Tarjeta de sesion**: titulo, agente/modelo, estado EN CURSO/EN REPOSO,
   tiempo y tarea actual en una linea.
 - **Tarjeta de actividad**: ultimos 3 hitos filtrados (permisos, preguntas,

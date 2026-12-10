@@ -15,6 +15,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Configuracion del puente (URL, token y avisos) en Ajustes web; el token se guarda en Preferences y no se devuelve en `/api/config`.
 - Endpoint `/api/ai/test` para probar la conexion con el puente.
 - UI/UX del monitor IA rediseñada con tarjetas Aurora, pill de estado, chips de sesion con punto, tarjeta de tarea, actividad filtrada y estados vacios/offline.
+- Chips de sesion limitados a 3 (seleccionada + 2 con actividad mas reciente); el resto queda en la hoja **Lista**, con contador.
+- La hoja **Lista** ordena pendiente primero, luego la seleccionada y despues por actividad reciente; muestra agente y antiguedad, se actualiza si llega estado nuevo y se desplaza a la sesion seleccionada.
 - Modal de aprobacion a pantalla completa con el comando en caja scrollable, nivel de riesgo, **Permitir / Siempre / Denegar** y doble confirmacion de **Siempre**; preguntas con opciones, si/no o teclado.
 - Puente IA multiplataforma: `run.bat` en Windows, `run.sh` en Linux y deteccion de `opencode`/`opencode-cli` en rutas Windows/Linux.
 

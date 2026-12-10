@@ -678,6 +678,7 @@ class Bridge:
             out_sessions = []
             for session in sessions:
                 task_since = session.get("taskSince") or 0
+                last_event_at = session.get("lastEventAt") or 0
                 out_sessions.append({
                     "id": session.get("id"),
                     "title": short(session.get("title") or session.get("id"), 60),
@@ -688,7 +689,8 @@ class Bridge:
                     "taskSince": task_since,
                     "taskAge": int(max(0, now() - task_since)) if task_since else 0,
                     "lastEvent": short(session.get("lastEvent") or "", 120),
-                    "lastEventAt": session.get("lastEventAt") or 0,
+                    "lastEventAt": last_event_at,
+                    "lastEventAge": int(max(0, now() - last_event_at)) if last_event_at else 0,
                 })
             count = len(self.permissions) + len(self.forms)
             events = []

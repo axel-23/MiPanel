@@ -28,6 +28,7 @@ screenshot.bmp
 
 # AI bridge local state
 tools/ai-bridge/bridge.json
+tools/ai-bridge/bridge.err
 tools/ai-bridge/test/.mock_state.json
 tools/ai-bridge/__pycache__/
 tools/ai-bridge/test/__pycache__/

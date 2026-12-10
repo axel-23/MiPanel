@@ -153,7 +153,7 @@ static void fillState(DynamicJsonDocument& doc, AiState& next) {
   next.error = "";
   next.opencode = doc["bridge"]["opencode"] | false;
   next.pendingCount = doc["pendingCount"] | 0;
-  next.updated = doc["updated"] | 0;
+  next.updated = (uint32_t)(doc["updated"].as<double>());
   next.lastEvent = doc["lastEvent"] | "";
 
   String bridgeError = doc["bridge"]["error"] | "";
@@ -171,6 +171,8 @@ static void fillState(DynamicJsonDocument& doc, AiState& next) {
     info.model = s["model"] | "";
     info.task = s["task"] | "";
     info.taskAge = s["taskAge"] | 0;
+    info.lastEventAt = (uint32_t)(s["lastEventAt"].as<double>());
+    info.lastEventAge = s["lastEventAge"] | 0;
   }
 
   next.eventCount = 0;

@@ -20,6 +20,8 @@ struct AiSessionInfo {
   String   model;
   String   task;
   uint32_t taskAge;
+  uint32_t lastEventAt;
+  uint32_t lastEventAge;
 };
 
 struct AiPendingPermission {

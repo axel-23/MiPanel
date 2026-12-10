@@ -166,10 +166,12 @@ static lv_obj_t* pageAi = nullptr;
 static lv_obj_t* aiScroll = nullptr;
 static lv_obj_t* aiStatusPill = nullptr;
 static lv_obj_t* aiStatus = nullptr;
+#define AI_MAX_CHIPS 3
 static lv_obj_t* aiSessions = nullptr;
-static lv_obj_t* aiChip[AI_MAX_SESSIONS] = {nullptr};
-static lv_obj_t* aiChipDot[AI_MAX_SESSIONS] = {nullptr};
-static lv_obj_t* aiChipLabel[AI_MAX_SESSIONS] = {nullptr};
+static lv_obj_t* aiChip[AI_MAX_CHIPS] = {nullptr};
+static lv_obj_t* aiChipDot[AI_MAX_CHIPS] = {nullptr};
+static lv_obj_t* aiChipLabel[AI_MAX_CHIPS] = {nullptr};
+static int       s_aiChipMap[AI_MAX_CHIPS] = {-1, -1, -1};
 static lv_obj_t* aiListBtn = nullptr;
 static lv_obj_t* aiRefreshBtn = nullptr;
 static lv_obj_t* aiPendingBanner = nullptr;
@@ -195,6 +197,10 @@ static lv_obj_t* aiModalList = nullptr;
 static lv_obj_t* aiModalBtn[AI_MAX_SESSIONS] = {nullptr};
 static lv_obj_t* aiModalDot[AI_MAX_SESSIONS] = {nullptr};
 static lv_obj_t* aiModalLabel[AI_MAX_SESSIONS] = {nullptr};
+static lv_obj_t* aiModalSub[AI_MAX_SESSIONS] = {nullptr};
+static lv_obj_t* aiModalState[AI_MAX_SESSIONS] = {nullptr};
+static lv_obj_t* aiModalAge[AI_MAX_SESSIONS] = {nullptr};
+static int       s_aiListMap[AI_MAX_SESSIONS] = {-1, -1, -1, -1, -1};
 static lv_obj_t* aiReqModal = nullptr;
 static lv_obj_t* aiReqKind = nullptr;
 static lv_obj_t* aiReqSession = nullptr;
@@ -989,7 +995,8 @@ static void buildSettingsPage(lv_obj_t* page) {
 /* ---------------- AI monitor page ---------------- */
 
 static void cbAiRefresh(lv_event_t*);
-static void cbAiSession(lv_event_t*);
+static void cbAiChip(lv_event_t*);
+static void cbAiListRow(lv_event_t*);
 static void cbAiList(lv_event_t*);
 static void cbAiReview(lv_event_t*);
 static void cbAiReqClose(lv_event_t*);
@@ -1072,6 +1079,53 @@ static int aiSelectedIndex() {
   return -1;
 }
 
+static int aiPendingSessionIndex() {
+  String sid;
+  if (s_ai.pendingKind == 1) sid = s_ai.permission.sessionID;
+  else if (s_ai.pendingKind == 2) sid = s_ai.form.sessionID;
+  if (!sid.length()) return -1;
+  for (int i = 0; i < s_ai.sessionCount; i++) {
+    if (s_ai.sessions[i].id == sid) return i;
+  }
+  return -1;
+}
+
+// Pending first, then the selected session, then the most recent activity.
+static int aiBuildSessionOrder(int* out) {
+  int count = 0;
+  int pending = aiPendingSessionIndex();
+  int selected = aiSelectedIndex();
+  if (pending >= 0) out[count++] = pending;
+  if (selected >= 0 && selected != pending) out[count++] = selected;
+
+  int rest[AI_MAX_SESSIONS];
+  int restCount = 0;
+  for (int i = 0; i < s_ai.sessionCount; i++) {
+    bool used = false;
+    for (int j = 0; j < count; j++) {
+      if (out[j] == i) {
+        used = true;
+        break;
+      }
+    }
+    if (!used) rest[restCount++] = i;
+  }
+  for (int i = 1; i < restCount; i++) {
+    int key = rest[i];
+    int j = i - 1;
+    while (j >= 0 &&
+           s_ai.sessions[rest[j]].lastEventAt < s_ai.sessions[key].lastEventAt) {
+      rest[j + 1] = rest[j];
+      j--;
+    }
+    rest[j + 1] = key;
+  }
+  for (int i = 0; i < restCount && count < AI_MAX_SESSIONS; i++) {
+    out[count++] = rest[i];
+  }
+  return count;
+}
+
 static String aiPendingId() {
   if (s_ai.pendingKind == 1) return s_ai.permission.id;
   if (s_ai.pendingKind == 2) return s_ai.form.id;
@@ -1138,21 +1192,53 @@ static void aiHideRequestModal() {
   s_aiAlwaysArmed = false;
 }
 
-static void aiShowSessionList() {
+static void aiShowSessionList(bool scrollToSelected = true) {
   if (!aiModal || !aiModalList) return;
-  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
-    if (!aiModalBtn[i]) continue;
-    if (i < s_ai.sessionCount) {
-      lv_label_set_text(aiModalLabel[i], s_ai.sessions[i].title.c_str());
-      lv_obj_set_style_bg_color(aiModalDot[i],
-                                lv_color_hex(s_ai.sessions[i].status == "running" ? C_GREEN : C_MUTED), 0);
-      lv_obj_clear_flag(aiModalBtn[i], LV_OBJ_FLAG_HIDDEN);
+  int order[AI_MAX_SESSIONS];
+  int orderCount = aiBuildSessionOrder(order);
+  int pendingIdx = aiPendingSessionIndex();
+  int selected = aiSelectedIndex();
+  int selectedSlot = -1;
+
+  for (int slot = 0; slot < AI_MAX_SESSIONS; slot++) {
+    if (!aiModalBtn[slot]) continue;
+    if (slot < orderCount) {
+      int idx = order[slot];
+      s_aiListMap[slot] = idx;
+      AiSessionInfo& info = s_ai.sessions[idx];
+      lv_label_set_text(aiModalLabel[slot], aiClip(info.title, 40).c_str());
+      String sub = info.agent.length() ? info.agent : "OpenCode";
+      if (aiModalSub[slot]) lv_label_set_text(aiModalSub[slot], sub.c_str());
+
+      bool pending = (idx == pendingIdx);
+      const char* stateText = pending ? "PENDIENTE"
+                                      : (info.status == "running" ? "EN CURSO" : "EN REPOSO");
+      uint32_t stateColor = pending ? C_YELLOW
+                                    : (info.status == "running" ? C_GREEN : C_MUTED);
+      if (aiModalState[slot]) {
+        lv_label_set_text(aiModalState[slot], stateText);
+        lv_obj_set_style_text_color(aiModalState[slot], lv_color_hex(stateColor), 0);
+      }
+      if (aiModalAge[slot]) {
+        lv_label_set_text(aiModalAge[slot], info.lastEventAt ? aiAgeText(info.lastEventAge).c_str() : "sin act.");
+      }
+      lv_obj_set_style_bg_color(aiModalDot[slot], lv_color_hex(stateColor), 0);
+
+      bool on = (idx == selected);
+      lv_obj_set_style_border_color(aiModalBtn[slot], lv_color_hex(on ? C_ACCENT : C_LINE), 0);
+      lv_obj_set_style_bg_color(aiModalBtn[slot], lv_color_hex(on ? C_PANEL : C_PANEL2), 0);
+      lv_obj_clear_flag(aiModalBtn[slot], LV_OBJ_FLAG_HIDDEN);
+      if (on) selectedSlot = slot;
     } else {
-      lv_obj_add_flag(aiModalBtn[i], LV_OBJ_FLAG_HIDDEN);
+      s_aiListMap[slot] = -1;
+      lv_obj_add_flag(aiModalBtn[slot], LV_OBJ_FLAG_HIDDEN);
     }
   }
   lv_obj_clear_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(aiModal);
+  if (scrollToSelected && selectedSlot >= 0) {
+    lv_obj_scroll_to_view(aiModalBtn[selectedSlot], LV_ANIM_OFF);
+  }
 }
 
 static void aiEnsureKeyboard() {
@@ -1193,12 +1279,23 @@ static void cbAiRefresh(lv_event_t*) {
   uiToast("Actualizando IA...");
 }
 
-static void cbAiSession(lv_event_t* e) {
-  int idx = (int)(intptr_t)lv_event_get_user_data(e);
+static void aiSelectSessionIndex(int idx) {
   if (idx < 0 || idx >= s_ai.sessionCount) return;
   s_aiSelectedId = s_ai.sessions[idx].id;
   updateAiPage();
   if (aiModal) lv_obj_add_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void cbAiChip(lv_event_t* e) {
+  int slot = (int)(intptr_t)lv_event_get_user_data(e);
+  if (slot < 0 || slot >= AI_MAX_CHIPS) return;
+  aiSelectSessionIndex(s_aiChipMap[slot]);
+}
+
+static void cbAiListRow(lv_event_t* e) {
+  int slot = (int)(intptr_t)lv_event_get_user_data(e);
+  if (slot < 0 || slot >= AI_MAX_SESSIONS) return;
+  aiSelectSessionIndex(s_aiListMap[slot]);
 }
 
 static void cbAiList(lv_event_t*) {
@@ -1330,13 +1427,13 @@ static void buildAiTab(lv_obj_t* page) {
   lv_obj_set_style_pad_column(aiSessions, 6, 0);
   lv_obj_set_flex_flow(aiSessions, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(aiSessions, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_scroll_dir(aiSessions, LV_DIR_HOR);
-  lv_obj_set_scrollbar_mode(aiSessions, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_set_scroll_dir(aiSessions, LV_DIR_NONE);
+  lv_obj_clear_flag(aiSessions, LV_OBJ_FLAG_SCROLLABLE);
 
-  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
+  for (int i = 0; i < AI_MAX_CHIPS; i++) {
     lv_obj_t* chip = lv_btn_create(aiSessions);
     aiChip[i] = chip;
-    lv_obj_set_size(chip, 140, 28);
+    lv_obj_set_size(chip, 144, 28);
     lv_obj_set_style_radius(chip, 9, 0);
     lv_obj_set_style_bg_color(chip, lv_color_hex(C_PANEL2), 0);
     lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
@@ -1348,12 +1445,12 @@ static void buildAiTab(lv_obj_t* page) {
     lv_obj_t* label = lv_label_create(chip);
     aiChipLabel[i] = label;
     lv_obj_set_pos(label, 22, 4);
-    lv_obj_set_size(label, 112, 20);
+    lv_obj_set_size(label, 116, 20);
     lv_label_set_text(label, "");
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(label, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(label, lv_color_hex(C_TEXT), 0);
-    lv_obj_add_event_cb(chip, cbAiSession, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    lv_obj_add_event_cb(chip, cbAiChip, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     lv_obj_add_flag(chip, LV_OBJ_FLAG_HIDDEN);
   }
 
@@ -1413,11 +1510,11 @@ static void buildAiTab(lv_obj_t* page) {
   lv_obj_clear_flag(aiModal, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
   mkPanel(aiModal, 16, 40, 448, 300, C_PANEL, 14);
-  mkLabel(aiModal, "Sesiones activas", &lv_font_montserrat_16, C_TEXT, 34, 52, 300, 24);
+  mkLabel(aiModal, "Sesiones", &lv_font_montserrat_16, C_TEXT, 34, 52, 300, 24);
   mkButton(aiModal, "Cerrar", 376, 52, 64, 28, cbAiModalClose, nullptr);
   aiModalList = lv_obj_create(aiModal);
   lv_obj_set_pos(aiModalList, 34, 92);
-  lv_obj_set_size(aiModalList, 412, 220);
+  lv_obj_set_size(aiModalList, 412, 236);
   lv_obj_set_style_bg_opa(aiModalList, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(aiModalList, 0, 0);
   lv_obj_set_style_pad_all(aiModalList, 0, 0);
@@ -1430,7 +1527,7 @@ static void buildAiTab(lv_obj_t* page) {
     lv_obj_t* btn = lv_btn_create(aiModalList);
     aiModalBtn[i] = btn;
     lv_obj_set_width(btn, 402);
-    lv_obj_set_height(btn, 38);
+    lv_obj_set_height(btn, 46);
     lv_obj_set_style_radius(btn, 9, 0);
     lv_obj_set_style_bg_color(btn, lv_color_hex(C_PANEL2), 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
@@ -1438,16 +1535,41 @@ static void buildAiTab(lv_obj_t* page) {
     lv_obj_set_style_border_color(btn, lv_color_hex(C_LINE), 0);
     lv_obj_set_style_shadow_width(btn, 0, 0);
     lv_obj_set_style_pad_all(btn, 0, 0);
-    aiModalDot[i] = aiMakeDot(btn, 12, 15, 8, C_MUTED);
+    aiModalDot[i] = aiMakeDot(btn, 12, 18, 8, C_MUTED);
     lv_obj_t* label = lv_label_create(btn);
     aiModalLabel[i] = label;
-    lv_obj_set_pos(label, 28, 8);
-    lv_obj_set_size(label, 360, 22);
+    lv_obj_set_pos(label, 28, 4);
+    lv_obj_set_size(label, 288, 20);
     lv_label_set_text(label, "");
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(label, lv_color_hex(C_TEXT), 0);
-    lv_obj_add_event_cb(btn, cbAiSession, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    lv_obj_t* sub = lv_label_create(btn);
+    aiModalSub[i] = sub;
+    lv_obj_set_pos(sub, 28, 23);
+    lv_obj_set_size(sub, 288, 16);
+    lv_label_set_text(sub, "");
+    lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(sub, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(sub, lv_color_hex(C_MUTED), 0);
+    lv_obj_t* state = lv_label_create(btn);
+    aiModalState[i] = state;
+    lv_obj_set_pos(state, 322, 4);
+    lv_obj_set_size(state, 74, 18);
+    lv_label_set_text(state, "");
+    lv_obj_set_style_text_font(state, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(state, lv_color_hex(C_MUTED), 0);
+    lv_obj_set_style_text_align(state, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_t* age = lv_label_create(btn);
+    aiModalAge[i] = age;
+    lv_obj_set_pos(age, 322, 23);
+    lv_obj_set_size(age, 74, 16);
+    lv_label_set_text(age, "");
+    lv_label_set_long_mode(age, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(age, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(age, lv_color_hex(C_MUTED), 0);
+    lv_obj_set_style_text_align(age, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_add_event_cb(btn, cbAiListRow, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
   }
 
@@ -1585,20 +1707,37 @@ static void updateAiPage() {
   }
   if (selected < 0) s_aiSelectedId = "";
 
-  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
-    if (!aiChip[i]) continue;
-    if (i < s_ai.sessionCount) {
-      AiSessionInfo& info = s_ai.sessions[i];
-      lv_label_set_text(aiChipLabel[i], aiClip(info.title, 18).c_str());
-      lv_obj_clear_flag(aiChip[i], LV_OBJ_FLAG_HIDDEN);
-      bool on = (i == selected);
-      lv_obj_set_style_bg_color(aiChip[i], lv_color_hex(on ? C_ACCENT : C_PANEL2), 0);
-      lv_obj_set_style_bg_opa(aiChip[i], LV_OPA_COVER, 0);
-      lv_obj_set_style_border_color(aiChip[i], lv_color_hex(on ? C_ACCENT : C_LINE), 0);
-      if (aiChipLabel[i]) lv_obj_set_style_text_color(aiChipLabel[i], lv_color_hex(on ? 0x06222A : C_TEXT), 0);
-      if (aiChipDot[i]) lv_obj_set_style_bg_color(aiChipDot[i], lv_color_hex(info.status == "running" ? C_GREEN : C_MUTED), 0);
+  int chipOrder[AI_MAX_SESSIONS];
+  int chipOrderCount = aiBuildSessionOrder(chipOrder);
+  for (int slot = 0; slot < AI_MAX_CHIPS; slot++) {
+    if (!aiChip[slot]) continue;
+    if (slot < chipOrderCount) {
+      int idx = chipOrder[slot];
+      s_aiChipMap[slot] = idx;
+      AiSessionInfo& info = s_ai.sessions[idx];
+      lv_label_set_text(aiChipLabel[slot], aiClip(info.title, 18).c_str());
+      lv_obj_clear_flag(aiChip[slot], LV_OBJ_FLAG_HIDDEN);
+      bool on = (idx == selected);
+      lv_obj_set_style_bg_color(aiChip[slot], lv_color_hex(on ? C_ACCENT : C_PANEL2), 0);
+      lv_obj_set_style_bg_opa(aiChip[slot], LV_OPA_COVER, 0);
+      lv_obj_set_style_border_color(aiChip[slot], lv_color_hex(on ? C_ACCENT : C_LINE), 0);
+      if (aiChipLabel[slot]) lv_obj_set_style_text_color(aiChipLabel[slot], lv_color_hex(on ? 0x06222A : C_TEXT), 0);
+      if (aiChipDot[slot]) lv_obj_set_style_bg_color(aiChipDot[slot], lv_color_hex(info.status == "running" ? C_GREEN : C_MUTED), 0);
     } else {
-      lv_obj_add_flag(aiChip[i], LV_OBJ_FLAG_HIDDEN);
+      s_aiChipMap[slot] = -1;
+      lv_obj_add_flag(aiChip[slot], LV_OBJ_FLAG_HIDDEN);
+    }
+  }
+
+  if (aiListBtn) {
+    lv_obj_t* listLabel = lv_obj_get_child(aiListBtn, 0);
+    if (listLabel) {
+      String listText = "Lista";
+      if (s_ai.sessionCount) {
+        listText += " ";
+        listText += String((unsigned int)s_ai.sessionCount);
+      }
+      lv_label_set_text(listLabel, listText.c_str());
     }
   }
 
@@ -1781,6 +1920,10 @@ static void updateAiPage() {
     aiEnableButton(aiReqOtherBtn, !busy);
     for (int i = 0; i < AI_MAX_OPTIONS; i++) aiEnableButton(aiReqOptionBtn[i], !busy);
   }
+
+  bool listOpen = aiModal && !lv_obj_has_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
+  bool reqOpen = aiReqModal && !lv_obj_has_flag(aiReqModal, LV_OBJ_FLAG_HIDDEN);
+  if (listOpen && !reqOpen) aiShowSessionList(false);
 }
 
 static void uiSetAiBadge(bool on) {
@@ -1790,13 +1933,20 @@ static void uiSetAiBadge(bool on) {
 }
 
 static void aiResetObjects() {
-  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
+  for (int i = 0; i < AI_MAX_CHIPS; i++) {
     aiChip[i] = nullptr;
     aiChipDot[i] = nullptr;
     aiChipLabel[i] = nullptr;
+    s_aiChipMap[i] = -1;
+  }
+  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
     aiModalBtn[i] = nullptr;
     aiModalDot[i] = nullptr;
     aiModalLabel[i] = nullptr;
+    aiModalSub[i] = nullptr;
+    aiModalState[i] = nullptr;
+    aiModalAge[i] = nullptr;
+    s_aiListMap[i] = -1;
   }
   for (int i = 0; i < AI_MAX_OPTIONS; i++) {
     aiReqOptionBtn[i] = nullptr;
