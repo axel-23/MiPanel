@@ -8,11 +8,15 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ### Added
 
+- Adaptador Claude Code para el monitor IA con hooks locales: sesiones, permisos, preguntas, detalle, modelo y tokens desde el transcript.
+- Instalador `tools/ai-bridge/install_claude_hooks.py` que mergea los hooks en `~/.claude/settings.json` y deja respaldo.
+- El puente mezcla sesiones de OpenCode y Claude en el mismo `/state`; la UI del panel no cambia.
 - El detalle de IA interpreta Markdown con colores para titulos, enfasis, codigo, enlaces, listas y tablas, usando un solo label de LVGL.
 - Los formularios `multiselect` de OpenCode se pueden responder desde el panel enviando un array.
 
 ### Changed
 
+- El panel muestra **Conectado** si hay OpenCode o Claude disponibles.
 - Los tokens de la tarea y la velocidad `tok/s` del monitor IA se calculan como en OpenCode, descontando las esperas de herramientas.
 - El detalle abierto se refresca cada 4 s y fuerza una consulta fresca al abrirlo.
 - Se deshabilitan temporalmente los endpoints `/api/ai/test` y `/api/debug`; se quita el boton **Probar** de Ajustes web.
