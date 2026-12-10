@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 DEFAULTS = {
     "bind": "0.0.0.0",
@@ -36,6 +36,9 @@ DEFAULTS = {
     "reconcile_ms": 5000,
     "forms_refresh_ms": 15000,
     "titles_refresh_ms": 60000,
+    "meta_refresh_ms": 10000,
+    "message_refresh_ms": 4000,
+    "message_idle_refresh_ms": 20000,
     "http_timeout_ms": 8000,
     "max_sessions": 5,
     "max_text": 160,
@@ -64,6 +67,39 @@ def first(data: dict, *keys):
         if key in data and data[key] is not None:
             return data[key]
     return None
+
+
+def token_total(tokens) -> int:
+    if not isinstance(tokens, dict):
+        return 0
+    return int(tokens.get("input") or 0) + int(tokens.get("output") or 0)
+
+
+def risk_level(action, resources, message: str = "") -> str:
+    parts = [str(action or "")]
+    if isinstance(resources, list):
+        parts.extend(str(item) for item in resources if item is not None)
+    parts.append(str(message or ""))
+    text = " ".join(parts).lower()
+    high = ("rm -rf", "sudo ", "mkfs", "format ", "shutdown", "reboot",
+            "dd if=", "chmod 777", "diskutil")
+    medium = ("bash", "shell", "write", "edit", "delete", "patch", "install")
+    if any(marker in text for marker in high):
+        return "high"
+    if any(marker in text for marker in medium):
+        return "medium"
+    return "low"
+
+
+def message_created(message: dict) -> float:
+    if not isinstance(message, dict):
+        return 0.0
+    time_info = message.get("time")
+    if isinstance(time_info, dict):
+        created = time_info.get("created")
+        if isinstance(created, (int, float)):
+            return float(created)
+    return 0.0
 
 
 def lan_ip() -> str:
@@ -185,6 +221,7 @@ class Bridge:
         self.sessions: dict[str, dict] = {}
         self.titles: dict[str, str] = {}
         self.meta: dict[str, dict] = {}
+        self.meta_items: dict[str, dict] = {}
         self.permissions: dict[str, dict] = {}
         self.forms: dict[str, dict] = {}
         self.last_event = ""
@@ -198,6 +235,7 @@ class Bridge:
         self._sse_thread: threading.Thread | None = None
         self._reconcile_thread: threading.Thread | None = None
         self._titles_at = 0.0
+        self._meta_at = 0.0
         self._forms_at = 0.0
 
     # ---------------------------------------------------------------- state
@@ -221,6 +259,20 @@ class Bridge:
                 "taskSince": 0.0,
                 "lastEvent": "",
                 "lastEventAt": 0.0,
+                "project": "",
+                "phase": "",
+                "preview": "",
+                "previewKind": "",
+                "agents": "",
+                "detail": "",
+                "detailKind": "",
+                "tokensTotal": 0,
+                "taskTokenStart": None,
+                "taskTokens": 0,
+                "taskStartedAt": 0.0,
+                "taskElapsed": 0,
+                "outcome": "",
+                "messagesAt": 0.0,
             }
             self.sessions[sid] = session
         elif title and not session.get("title"):
@@ -251,6 +303,159 @@ class Bridge:
             if len(self.events) > 12:
                 self.events = self.events[-12:]
         self.touch()
+
+    def apply_session_meta(self, session: dict, item: dict, current: float) -> None:
+        tokens = token_total(item.get("tokens"))
+        session["tokensTotal"] = tokens
+        if session.get("taskTokenStart") is None:
+            session["taskTokenStart"] = tokens
+        session["taskTokens"] = max(0, tokens - int(session.get("taskTokenStart") or 0))
+
+        outcome = str(item.get("outcome") or "")
+        if outcome:
+            session["outcome"] = outcome
+
+        location = item.get("location") if isinstance(item.get("location"), dict) else {}
+        directory = str(location.get("directory") or "").strip()
+        if directory:
+            session["project"] = short(Path(directory.rstrip("\\/")).name, 40)
+
+        time_info = item.get("time") if isinstance(item.get("time"), dict) else {}
+        busy = time_info.get("busy") or 0
+        idle = time_info.get("idle") or 0
+        if session.get("status") == "running" and isinstance(busy, (int, float)) and busy:
+            session["taskElapsed"] = int(max(0, current * 1000 - busy) / 1000)
+        elif (isinstance(idle, (int, float)) and idle and
+              isinstance(busy, (int, float)) and busy and idle >= busy):
+            session["taskElapsed"] = int((idle - busy) / 1000)
+
+        if not session.get("phase"):
+            if session.get("status") == "running":
+                session["phase"] = "thinking"
+            elif outcome == "succeeded":
+                session["phase"] = "done"
+            elif outcome == "failed":
+                session["phase"] = "done"
+            else:
+                session["phase"] = "waiting"
+        if not session.get("agents"):
+            session["agents"] = session.get("agent") or ""
+
+    def refresh_messages(self, current: float) -> None:
+        with self.lock:
+            sessions = list(self.sessions.values())
+        for session in sessions:
+            sid = session.get("id")
+            if not sid:
+                continue
+            interval = self.cfg["message_refresh_ms"] if session.get("status") == "running" else self.cfg["message_idle_refresh_ms"]
+            if current - float(session.get("messagesAt") or 0) < interval / 1000.0:
+                continue
+            data, err = self.run_cli(["api", "get", f"/api/session/{sid}/message?limit=3"])
+            if err or not data:
+                continue
+            items = data.get("data") if isinstance(data, dict) else data
+            if not isinstance(items, list) or not items:
+                continue
+
+            latest = None
+            agents: list[str] = []
+            for message in items:
+                if not isinstance(message, dict) or message.get("type") != "assistant":
+                    continue
+                agent = str(message.get("agent") or "").strip()
+                if agent and agent not in agents:
+                    agents.append(agent)
+                if latest is None or message_created(message) >= message_created(latest):
+                    latest = message
+            if latest is None:
+                continue
+
+            parts = latest.get("content") if isinstance(latest.get("content"), list) else []
+            running_tool = None
+            last_text = ""
+            last_reason = ""
+            texts: list[str] = []
+            for part in parts:
+                if not isinstance(part, dict):
+                    continue
+                ptype = part.get("type")
+                if ptype == "text":
+                    text = str(part.get("text") or "").strip()
+                    if text:
+                        texts.append(text)
+            for part in reversed(parts):
+                if not isinstance(part, dict):
+                    continue
+                ptype = part.get("type")
+                if ptype == "text":
+                    if not last_text:
+                        last_text = str(part.get("text") or "").strip()
+                elif ptype == "reasoning":
+                    if not last_reason:
+                        last_reason = str(part.get("text") or "").strip()
+                elif ptype == "tool":
+                    state = part.get("state") if isinstance(part.get("state"), dict) else {}
+                    if state.get("status") in ("running", "started", "pending"):
+                        running_tool = part
+                        break
+
+            phase = session.get("phase") or ""
+            kind = "text"
+            preview = ""
+            if running_tool:
+                state = running_tool.get("state") if isinstance(running_tool.get("state"), dict) else {}
+                preview = format_tool(running_tool.get("name"), state.get("input") or {})
+                phase = "executing"
+                kind = "tool"
+            elif last_text:
+                preview = last_text
+                if session.get("status") == "running":
+                    phase = "responding"
+                    kind = "text"
+                elif session.get("outcome") == "succeeded":
+                    phase = "done"
+                    kind = "answer"
+                else:
+                    phase = "waiting"
+                    kind = "answer"
+            elif last_reason:
+                preview = last_reason
+                if session.get("status") == "running":
+                    phase = "thinking"
+                    kind = "think"
+                else:
+                    phase = "done"
+                    kind = "answer"
+            else:
+                preview = session.get("lastEvent") or session.get("task") or ""
+                if session.get("status") == "running":
+                    phase = "thinking"
+
+            if running_tool:
+                detail = preview
+            else:
+                detail = "\n\n".join(texts) if texts else last_reason
+            if not detail:
+                detail = preview
+            detail = detail[:4096]
+            agents_text = " + ".join(agents[:3]) if agents else (session.get("agent") or "")
+
+            with self.lock:
+                current_session = self.sessions.get(sid)
+                if current_session is not session:
+                    continue
+                session["phase"] = phase
+                session["preview"] = short(preview, 180)
+                session["previewKind"] = kind
+                session["detail"] = detail
+                session["detailKind"] = kind
+                session["agents"] = short(agents_text, 60)
+                session["messagesAt"] = current
+                created = message_created(latest) / 1000.0
+                if created > float(session.get("lastEventAt") or 0):
+                    session["lastEventAt"] = created
+                self.touch()
 
     # ------------------------------------------------------------- pending
 
@@ -472,6 +677,8 @@ class Bridge:
                 cmd,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout or (self.cfg["http_timeout_ms"] / 1000.0),
             )
         except subprocess.TimeoutExpired:
@@ -503,7 +710,8 @@ class Bridge:
             return
 
         current = time.time()
-        if current - self._titles_at >= self.cfg["titles_refresh_ms"] / 1000.0:
+        if current - self._meta_at >= self.cfg["meta_refresh_ms"] / 1000.0:
+            self._meta_at = current
             self._titles_at = current
             data, err = self.run_cli(["api", "get", "/api/session"])
             if err:
@@ -528,6 +736,7 @@ class Bridge:
                             "agent": short(agent or "", 30),
                             "model": short(model or "", 40),
                         }
+                        self.meta_items[sid] = item
 
         data, err = self.run_cli(["api", "get", "/api/session/active"])
         active: set[str] = set()
@@ -542,7 +751,19 @@ class Bridge:
         with self.lock:
             for sid in active:
                 session = self.ensure_session(sid, self.titles.get(sid))
+                if session.get("status") != "running":
+                    session["taskTokenStart"] = session.get("tokensTotal") or 0
+                    session["taskTokens"] = 0
+                    session["taskStartedAt"] = now()
+                    session["taskElapsed"] = 0
+                    session["phase"] = "thinking"
+                    session["preview"] = ""
+                    session["previewKind"] = ""
+                    session["detail"] = ""
+                    session["detailKind"] = ""
                 session["status"] = "running"
+                if not session.get("phase"):
+                    session["phase"] = "thinking"
                 if self.titles.get(sid):
                     session["title"] = self.titles[sid]
                 meta = self.meta.get(sid) or {}
@@ -553,6 +774,17 @@ class Bridge:
             for sid, session in list(self.sessions.items()):
                 if sid not in active and session.get("status") == "running":
                     session["status"] = "idle"
+                    session["taskTokens"] = max(
+                        0,
+                        int(session.get("tokensTotal") or 0) -
+                        int(session.get("taskTokenStart") or 0),
+                    )
+                    if session.get("phase") in ("", "thinking", "responding", "executing", "tool"):
+                        session["phase"] = "done" if session.get("outcome") in ("succeeded", "failed") else "waiting"
+            for sid, session in self.sessions.items():
+                item = self.meta_items.get(sid)
+                if item:
+                    self.apply_session_meta(session, item, current)
 
         data, err = self.run_cli(["api", "get", "/api/permission/request"])
         if err:
@@ -606,6 +838,7 @@ class Bridge:
         with self.lock:
             self.prune_sessions(active)
             self.touch()
+        self.refresh_messages(current)
 
     def prune_sessions(self, active: set[str]) -> None:
         keep = set(active)
@@ -643,6 +876,13 @@ class Bridge:
                     "resources": [short(x, 160) for x in (item.get("resources") or [])[:4]],
                     "message": item.get("message") or "",
                     "created": item.get("created") or 0,
+                    "risk": {
+                        "level": risk_level(
+                            item.get("action"),
+                            item.get("resources") or [],
+                            item.get("message") or "",
+                        )
+                    },
                     "canAlways": True,
                 }
             fields = []
@@ -691,6 +931,14 @@ class Bridge:
                     "lastEvent": short(session.get("lastEvent") or "", 120),
                     "lastEventAt": last_event_at,
                     "lastEventAge": int(max(0, now() - last_event_at)) if last_event_at else 0,
+                    "project": short(session.get("project") or "", 40),
+                    "phase": session.get("phase") or "",
+                    "preview": short(session.get("preview") or session.get("lastEvent") or session.get("task") or "", 180),
+                    "previewKind": session.get("previewKind") or "tool",
+                    "agents": short(session.get("agents") or session.get("agent") or "", 60),
+                    "tokens": int(session.get("taskTokens") or 0),
+                    "elapsed": int(session.get("taskElapsed") or 0),
+                    "outcome": session.get("outcome") or "",
                 })
             count = len(self.permissions) + len(self.forms)
             events = []
@@ -717,6 +965,27 @@ class Bridge:
                 "updated": self.updated,
             }
         return result
+
+    def detail_snapshot(self, sid: str) -> dict:
+        with self.lock:
+            session = self.sessions.get(sid)
+            if not session:
+                return {"ok": False, "error": "sesion no encontrada"}
+            detail = str(session.get("detail") or session.get("preview") or
+                         session.get("lastEvent") or session.get("task") or "")
+            return {
+                "ok": True,
+                "id": sid,
+                "title": short(session.get("title") or "", 60),
+                "kind": session.get("detailKind") or session.get("previewKind") or "text",
+                "text": detail[:4096],
+                "phase": session.get("phase") or "",
+                "project": short(session.get("project") or "", 40),
+                "agents": short(session.get("agents") or session.get("agent") or "", 60),
+                "tokens": int(session.get("taskTokens") or 0),
+                "elapsed": int(session.get("taskElapsed") or 0),
+                "outcome": session.get("outcome") or "",
+            }
 
     def pending_snapshot(self) -> dict:
         pending = self.pending_entry()
@@ -926,6 +1195,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, bridge.state_snapshot())
         elif path == "/pending":
             self._send(200, bridge.pending_snapshot())
+        elif path == "/detail":
+            query = parse_qs(urlparse(self.path).query)
+            sid = (query.get("session") or [""])[0]
+            payload = bridge.detail_snapshot(sid)
+            self._send(200 if payload.get("ok") else 404, payload)
         else:
             self._send(404, {"ok": False, "error": "not found"})
 

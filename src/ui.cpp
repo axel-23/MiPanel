@@ -183,8 +183,13 @@ static lv_obj_t* aiSessionCard = nullptr;
 static lv_obj_t* aiSessionTitle = nullptr;
 static lv_obj_t* aiSessionStatus = nullptr;
 static lv_obj_t* aiSessionMeta = nullptr;
-static lv_obj_t* aiTaskIcon = nullptr;
-static lv_obj_t* aiTask = nullptr;
+static lv_obj_t* aiPhaseDot = nullptr;
+static lv_obj_t* aiPhase = nullptr;
+static lv_obj_t* aiPreviewBox = nullptr;
+static lv_obj_t* aiPreviewTag = nullptr;
+static lv_obj_t* aiPreview = nullptr;
+static lv_obj_t* aiSessionStats = nullptr;
+static lv_obj_t* aiSessionMoreBtn = nullptr;
 static lv_obj_t* aiActivityCard = nullptr;
 static lv_obj_t* aiEventDot[AI_MAX_EVENTS] = {nullptr};
 static lv_obj_t* aiEventText[AI_MAX_EVENTS] = {nullptr};
@@ -201,6 +206,15 @@ static lv_obj_t* aiModalSub[AI_MAX_SESSIONS] = {nullptr};
 static lv_obj_t* aiModalState[AI_MAX_SESSIONS] = {nullptr};
 static lv_obj_t* aiModalAge[AI_MAX_SESSIONS] = {nullptr};
 static int       s_aiListMap[AI_MAX_SESSIONS] = {-1, -1, -1, -1, -1};
+static lv_obj_t* aiDetailModal = nullptr;
+static lv_obj_t* aiDetailKind = nullptr;
+static lv_obj_t* aiDetailState = nullptr;
+static lv_obj_t* aiDetailTitle = nullptr;
+static lv_obj_t* aiDetailMeta = nullptr;
+static lv_obj_t* aiDetailStats = nullptr;
+static lv_obj_t* aiDetailTag = nullptr;
+static lv_obj_t* aiDetailText = nullptr;
+static String    s_aiDetailId;
 static lv_obj_t* aiReqModal = nullptr;
 static lv_obj_t* aiReqKind = nullptr;
 static lv_obj_t* aiReqSession = nullptr;
@@ -998,6 +1012,9 @@ static void cbAiRefresh(lv_event_t*);
 static void cbAiChip(lv_event_t*);
 static void cbAiListRow(lv_event_t*);
 static void cbAiList(lv_event_t*);
+static void cbAiSessionDetail(lv_event_t*);
+static void cbAiDetailClose(lv_event_t*);
+static void aiUpdateDetailModal();
 static void cbAiReview(lv_event_t*);
 static void cbAiReqClose(lv_event_t*);
 static void cbAiPermit(lv_event_t*);
@@ -1137,6 +1154,72 @@ static String aiAgeText(uint32_t age) {
   if (age < 60) return String((unsigned long)age) + " s";
   if (age < 3600) return String((unsigned long)(age / 60)) + " min";
   return String((unsigned long)(age / 3600)) + " h";
+}
+
+static String aiDurationText(uint32_t seconds) {
+  if (seconds < 60) return String((unsigned long)seconds) + " s";
+  uint32_t minutes = seconds / 60;
+  uint32_t rest = seconds % 60;
+  if (minutes < 60) {
+    return rest ? String((unsigned long)minutes) + " min " + String((unsigned long)rest) + " s"
+                : String((unsigned long)minutes) + " min";
+  }
+  uint32_t hours = minutes / 60;
+  uint32_t mins = minutes % 60;
+  return mins ? String((unsigned long)hours) + " h " + String((unsigned long)mins) + " min"
+              : String((unsigned long)hours) + " h";
+}
+
+static String aiTokensText(uint32_t tokens) {
+  char buf[20];
+  if (tokens >= 1000000UL) {
+    snprintf(buf, sizeof(buf), "%.1fM", tokens / 1000000.0);
+  } else if (tokens >= 1000UL) {
+    snprintf(buf, sizeof(buf), "%.1fk", tokens / 1000.0);
+  } else {
+    snprintf(buf, sizeof(buf), "%lu", (unsigned long)tokens);
+  }
+  return String(buf);
+}
+
+static const char* aiPhaseName(const String& phase, const String& status, const String& outcome) {
+  if (phase == "thinking") return "Pensando";
+  if (phase == "responding") return "Respondiendo";
+  if (phase == "executing") return "Ejecutando";
+  if (phase == "tool") return "Herramienta";
+  if (phase == "decision") return "Decidido";
+  if (phase == "done") return outcome == "failed" ? "Fallida" : "Completada";
+  if (phase == "waiting") return "Esperando";
+  if (status == "running") return "En curso";
+  return "En reposo";
+}
+
+static uint32_t aiPhaseColor(const String& phase, const String& outcome) {
+  if (phase == "done") return outcome == "failed" ? C_RED : C_GREEN;
+  if (phase == "decision") return C_GREEN;
+  if (phase == "executing" || phase == "tool" || phase == "responding") return C_BLUE;
+  if (phase == "waiting") return C_YELLOW;
+  return C_ACCENT;
+}
+
+static const char* aiPreviewName(const String& kind, bool done) {
+  if (kind == "think") return "PENSAMIENTO";
+  if (kind == "tool") return "COMANDO";
+  if (done) return "RESPUESTA FINAL";
+  return "RESPUESTA";
+}
+
+static uint32_t aiPreviewColor(const String& kind) {
+  if (kind == "think") return C_ACCENT;
+  if (kind == "tool") return C_BLUE;
+  return C_GREEN;
+}
+
+static int aiRiskLevelFromName(const String& name) {
+  if (name == "high") return 2;
+  if (name == "medium") return 1;
+  if (name == "low") return 0;
+  return -1;
 }
 
 static uint32_t aiEventColor(const String& text) {
@@ -1300,6 +1383,81 @@ static void cbAiListRow(lv_event_t* e) {
 
 static void cbAiList(lv_event_t*) {
   aiShowSessionList();
+}
+
+static void cbAiDetailClose(lv_event_t*) {
+  if (aiDetailModal) lv_obj_add_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void aiUpdateDetailModal() {
+  if (!aiDetailModal || lv_obj_has_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN)) return;
+  int selected = aiSelectedIndex();
+  if (selected < 0) {
+    lv_obj_add_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  AiSessionInfo& info = s_ai.sessions[selected];
+  bool done = (info.phase == "done");
+  aiSetLabel(aiDetailKind, done ? "RESUMEN" : "SESION", done ? C_ACCENT : C_MUTED);
+
+  const char* stateText = "EN REPOSO";
+  uint32_t stateColor = C_MUTED;
+  if (done) {
+    stateText = (info.outcome == "failed") ? "FALLIDA" : "COMPLETADA";
+    stateColor = (info.outcome == "failed") ? C_RED : C_GREEN;
+  } else if (info.phase == "waiting") {
+    stateText = "EN ESPERA";
+    stateColor = C_YELLOW;
+  } else if (info.status == "running") {
+    stateText = "EN CURSO";
+    stateColor = C_GREEN;
+  }
+  aiSetLabel(aiDetailState, stateText, stateColor);
+  aiSetLabel(aiDetailTitle, info.title, C_TEXT);
+
+  String meta = info.project.length() ? info.project : "OpenCode";
+  String agents = info.agents.length() ? info.agents : info.agent;
+  if (agents.length()) {
+    meta += "  ";
+    meta += agents;
+  }
+  if (info.model.length()) {
+    meta += "  ";
+    meta += info.model;
+  }
+  aiSetLabel(aiDetailMeta, meta, C_MUTED);
+
+  String stats;
+  if (info.elapsed) stats += aiDurationText(info.elapsed);
+  if (info.tokens) {
+    if (stats.length()) stats += "  ";
+    stats += aiTokensText(info.tokens);
+    stats += " tok";
+  }
+  aiSetLabel(aiDetailStats, stats.length() ? stats : "Sin datos de la tarea", C_MUTED);
+
+  bool ready = aiMonitorDetailReady(info.id);
+  String kind = ready ? aiMonitorDetailKind() : info.previewKind;
+  String text = ready ? aiMonitorDetailText() : info.preview;
+  if (!text.length()) text = "Sin detalle reciente.";
+  aiSetLabel(aiDetailTag, aiPreviewName(kind, done), aiPreviewColor(kind));
+  aiSetLabel(aiDetailText, text, C_TEXT);
+}
+
+static void cbAiSessionDetail(lv_event_t*) {
+  int selected = aiSelectedIndex();
+  if (selected < 0) return;
+  s_aiDetailId = s_ai.sessions[selected].id;
+  aiMonitorRequestDetail(s_aiDetailId);
+  aiUpdateDetailModal();
+  if (aiDetailModal) {
+    lv_obj_clear_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(aiDetailModal);
+  }
+  if (aiDetailText) {
+    lv_obj_t* box = lv_obj_get_parent(aiDetailText);
+    if (box) lv_obj_scroll_to_y(box, 0, LV_ANIM_OFF);
+  }
 }
 
 static void cbAiReview(lv_event_t*) {
@@ -1475,23 +1633,41 @@ static void buildAiTab(lv_obj_t* page) {
   aiReviewBtn = mkButton(aiPendingBanner, "Revisar", 344, 10, 100, 34, cbAiReview, nullptr);
   aiPaintButton(aiReviewBtn, C_ACCENT, 0x06222A);
 
-  aiSessionCard = aiMakeCard(aiScroll, 98, C_LINE);
+  aiSessionCard = aiMakeCard(aiScroll, 156, C_LINE);
   aiSessionTitle = mkLabel(aiSessionCard, "Sin sesiones activas", &lv_font_montserrat_18, C_TEXT, 12, 6, 300, 26);
   lv_label_set_long_mode(aiSessionTitle, LV_LABEL_LONG_DOT);
   aiSessionStatus = mkLabel(aiSessionCard, "", &lv_font_montserrat_12, C_GREEN, 320, 8, 124, 20, LV_TEXT_ALIGN_RIGHT);
   aiSessionMeta = mkLabel(aiSessionCard, "", &lv_font_montserrat_12, C_MUTED, 12, 34, 432, 18);
   lv_label_set_long_mode(aiSessionMeta, LV_LABEL_LONG_DOT);
-  aiTaskIcon = mkLabel(aiSessionCard, LV_SYMBOL_PLAY, &lv_font_montserrat_14, C_ACCENT, 12, 62, 20, 20);
-  aiTask = mkLabel(aiSessionCard, "Sin tarea reciente", &lv_font_montserrat_14, C_MUTED, 36, 58, 408, 22);
-  lv_label_set_long_mode(aiTask, LV_LABEL_LONG_DOT);
+  aiPhaseDot = aiMakeDot(aiSessionCard, 14, 58, 8, C_ACCENT);
+  aiPhase = mkLabel(aiSessionCard, "En reposo", &lv_font_montserrat_14, C_TEXT, 30, 52, 410, 20);
+  lv_label_set_long_mode(aiPhase, LV_LABEL_LONG_DOT);
 
-  aiActivityCard = aiMakeCard(aiScroll, 112, C_LINE);
+  aiPreviewBox = lv_obj_create(aiSessionCard);
+  lv_obj_set_pos(aiPreviewBox, 12, 76);
+  lv_obj_set_size(aiPreviewBox, 432, 46);
+  lv_obj_set_style_bg_color(aiPreviewBox, lv_color_hex(C_PANEL2), 0);
+  lv_obj_set_style_bg_opa(aiPreviewBox, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(aiPreviewBox, 0, 0);
+  lv_obj_set_style_radius(aiPreviewBox, 8, 0);
+  lv_obj_set_style_pad_all(aiPreviewBox, 0, 0);
+  lv_obj_clear_flag(aiPreviewBox, LV_OBJ_FLAG_SCROLLABLE);
+  aiPreviewTag = mkLabel(aiPreviewBox, "RESPUESTA", &lv_font_montserrat_12, C_GREEN, 8, 3, 300, 14);
+  aiPreview = mkLabel(aiPreviewBox, "Sin detalle reciente", &lv_font_montserrat_12, C_TEXT, 8, 17, 416, 26);
+  lv_label_set_long_mode(aiPreview, LV_LABEL_LONG_DOT);
+
+  aiSessionStats = mkLabel(aiSessionCard, "", &lv_font_montserrat_12, C_MUTED, 12, 126, 366, 18);
+  lv_label_set_long_mode(aiSessionStats, LV_LABEL_LONG_DOT);
+  aiSessionMoreBtn = mkButton(aiSessionCard, "Ver", 388, 120, 56, 30, cbAiSessionDetail, nullptr);
+  aiPaintButton(aiSessionMoreBtn, C_PANEL2, C_TEXT);
+
+  aiActivityCard = aiMakeCard(aiScroll, 98, C_LINE);
   mkLabel(aiActivityCard, "Actividad", &lv_font_montserrat_14, C_TEXT, 12, 8, 200, 20);
   for (int i = 0; i < AI_MAX_EVENTS; i++) {
-    aiEventDot[i] = aiMakeDot(aiActivityCard, 12, 36 + i * 28, 6, C_ACCENT);
-    aiEventText[i] = mkLabel(aiActivityCard, "", &lv_font_montserrat_12, C_MUTED, 26, 30 + i * 28, 350, 18);
+    aiEventDot[i] = aiMakeDot(aiActivityCard, 12, 34 + i * 22, 6, C_ACCENT);
+    aiEventText[i] = mkLabel(aiActivityCard, "", &lv_font_montserrat_12, C_MUTED, 26, 28 + i * 22, 350, 18);
     lv_label_set_long_mode(aiEventText[i], LV_LABEL_LONG_DOT);
-    aiEventAge[i] = mkLabel(aiActivityCard, "", &lv_font_montserrat_12, C_MUTED, 382, 30 + i * 28, 62, 18, LV_TEXT_ALIGN_RIGHT);
+    aiEventAge[i] = mkLabel(aiActivityCard, "", &lv_font_montserrat_12, C_MUTED, 382, 28 + i * 22, 62, 18, LV_TEXT_ALIGN_RIGHT);
   }
 
   aiInfoCard = aiMakeCard(aiScroll, 88, C_LINE);
@@ -1572,6 +1748,44 @@ static void buildAiTab(lv_obj_t* page) {
     lv_obj_add_event_cb(btn, cbAiListRow, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
   }
+
+  // Session detail sheet.
+  aiDetailModal = lv_obj_create(page);
+  lv_obj_set_pos(aiDetailModal, 0, 0);
+  lv_obj_set_size(aiDetailModal, 480, 380);
+  lv_obj_set_style_bg_color(aiDetailModal, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(aiDetailModal, LV_OPA_70, 0);
+  lv_obj_set_style_border_width(aiDetailModal, 0, 0);
+  lv_obj_set_style_pad_all(aiDetailModal, 0, 0);
+  lv_obj_clear_flag(aiDetailModal, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
+  mkPanel(aiDetailModal, 8, 8, 464, 364, C_PANEL, 16);
+  aiDetailKind = mkLabel(aiDetailModal, "SESION", &lv_font_montserrat_12, C_ACCENT, 20, 20, 100, 20);
+  aiDetailState = mkLabel(aiDetailModal, "", &lv_font_montserrat_12, C_MUTED, 120, 20, 250, 20);
+  mkButton(aiDetailModal, "Cerrar", 388, 16, 64, 28, cbAiDetailClose, nullptr);
+  aiDetailTitle = mkLabel(aiDetailModal, "", &lv_font_montserrat_20, C_TEXT, 20, 48, 432, 28);
+  lv_label_set_long_mode(aiDetailTitle, LV_LABEL_LONG_DOT);
+  aiDetailMeta = mkLabel(aiDetailModal, "", &lv_font_montserrat_12, C_MUTED, 20, 80, 432, 18);
+  lv_label_set_long_mode(aiDetailMeta, LV_LABEL_LONG_DOT);
+  aiDetailStats = mkLabel(aiDetailModal, "", &lv_font_montserrat_12, C_MUTED, 20, 100, 432, 18);
+  aiDetailTag = mkLabel(aiDetailModal, "RESPUESTA", &lv_font_montserrat_12, C_GREEN, 20, 124, 300, 16);
+  lv_obj_t* detailBox = lv_obj_create(aiDetailModal);
+  lv_obj_set_pos(detailBox, 20, 144);
+  lv_obj_set_size(detailBox, 440, 208);
+  lv_obj_set_style_bg_color(detailBox, lv_color_hex(C_PANEL2), 0);
+  lv_obj_set_style_bg_opa(detailBox, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(detailBox, 1, 0);
+  lv_obj_set_style_border_color(detailBox, lv_color_hex(C_LINE), 0);
+  lv_obj_set_style_radius(detailBox, 10, 0);
+  lv_obj_set_style_pad_all(detailBox, 8, 0);
+  lv_obj_set_scroll_dir(detailBox, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(detailBox, LV_SCROLLBAR_MODE_AUTO);
+  aiDetailText = lv_label_create(detailBox);
+  lv_obj_set_width(aiDetailText, 420);
+  lv_label_set_text(aiDetailText, "");
+  lv_label_set_long_mode(aiDetailText, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_font(aiDetailText, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_color(aiDetailText, lv_color_hex(C_TEXT), 0);
 
   // Approval / question modal.
   aiReqModal = lv_obj_create(page);
@@ -1766,20 +1980,62 @@ static void updateAiPage() {
     if (aiActivityCard) lv_obj_clear_flag(aiActivityCard, LV_OBJ_FLAG_HIDDEN);
     AiSessionInfo& info = s_ai.sessions[selected];
     aiSetLabel(aiSessionTitle, info.title, C_TEXT);
+
+    bool done = (info.phase == "done");
     bool running = (info.status == "running");
-    aiSetLabel(aiSessionStatus, running ? "EN CURSO" : "EN REPOSO", running ? C_GREEN : C_MUTED);
-    String meta = info.agent.length() ? info.agent : "-";
-    meta += "  ";
-    meta += info.model.length() ? info.model : "-";
-    if (info.taskAge) {
+    const char* sessionState = "EN REPOSO";
+    uint32_t sessionStateColor = C_MUTED;
+    if (done) {
+      sessionState = (info.outcome == "failed") ? "FALLIDA" : "COMPLETADA";
+      sessionStateColor = (info.outcome == "failed") ? C_RED : C_GREEN;
+    } else if (info.phase == "waiting") {
+      sessionState = "EN ESPERA";
+      sessionStateColor = C_YELLOW;
+    } else if (running) {
+      sessionState = "EN CURSO";
+      sessionStateColor = C_GREEN;
+    }
+    aiSetLabel(aiSessionStatus, sessionState, sessionStateColor);
+
+    String meta = info.project.length() ? info.project : "OpenCode";
+    String agents = info.agents.length() ? info.agents : info.agent;
+    if (agents.length()) {
       meta += "  ";
-      meta += String((unsigned long)info.taskAge);
-      meta += "s";
+      meta += agents;
+    }
+    if (info.model.length()) {
+      meta += "  ";
+      meta += info.model;
     }
     aiSetLabel(aiSessionMeta, meta, C_MUTED);
-    aiSetLabel(aiTask, info.task.length() ? info.task : "Sin tarea reciente", info.task.length() ? C_TEXT : C_MUTED);
-    if (aiTaskIcon) lv_label_set_text(aiTaskIcon, running ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
-    if (aiTaskIcon) lv_obj_set_style_text_color(aiTaskIcon, lv_color_hex(running ? C_ACCENT : C_MUTED), 0);
+
+    String phaseLine = aiPhaseName(info.phase, info.status, info.outcome);
+    if ((info.phase == "executing" || info.phase == "tool") && info.task.length()) {
+      phaseLine += "  ";
+      phaseLine += info.task;
+    }
+    aiSetLabel(aiPhase, phaseLine, C_TEXT);
+    if (aiPhaseDot) {
+      lv_obj_set_style_bg_color(aiPhaseDot, lv_color_hex(aiPhaseColor(info.phase, info.outcome)), 0);
+    }
+
+    String previewText = info.preview.length() ? info.preview
+                         : (info.task.length() ? info.task : "Sin detalle reciente");
+    aiSetLabel(aiPreviewTag, aiPreviewName(info.previewKind, done), aiPreviewColor(info.previewKind));
+    aiSetLabel(aiPreview, previewText, C_TEXT);
+
+    String stats;
+    if (info.elapsed) stats += aiDurationText(info.elapsed);
+    if (info.tokens) {
+      if (stats.length()) stats += "  ";
+      stats += aiTokensText(info.tokens);
+      stats += " tok";
+    }
+    if (agents.length()) {
+      if (stats.length()) stats += "  ";
+      stats += agents;
+    }
+    aiSetLabel(aiSessionStats, stats.length() ? stats : "Sin datos de la tarea", C_MUTED);
     for (int i = 0; i < AI_MAX_EVENTS; i++) {
       if (!aiEventText[i]) continue;
       if (i < s_ai.eventCount) {
@@ -1846,7 +2102,8 @@ static void updateAiPage() {
         detail += p.message;
       }
       aiSetLabel(aiReqText, detail.length() ? detail : "Sin detalle del comando.", C_TEXT);
-      int level = aiRiskLevel(p.action, detail);
+      int level = aiRiskLevelFromName(p.risk);
+      if (level < 0) level = aiRiskLevel(p.action, detail);
       const char* riskText = "RIESGO BAJO";
       uint32_t riskColor = C_GREEN;
       aiRiskStyle(level, &riskText, &riskColor);
@@ -1921,6 +2178,8 @@ static void updateAiPage() {
     for (int i = 0; i < AI_MAX_OPTIONS; i++) aiEnableButton(aiReqOptionBtn[i], !busy);
   }
 
+  aiUpdateDetailModal();
+
   bool listOpen = aiModal && !lv_obj_has_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
   bool reqOpen = aiReqModal && !lv_obj_has_flag(aiReqModal, LV_OBJ_FLAG_HIDDEN);
   if (listOpen && !reqOpen) aiShowSessionList(false);
@@ -1972,14 +2231,28 @@ static void aiResetObjects() {
   aiSessionTitle = nullptr;
   aiSessionStatus = nullptr;
   aiSessionMeta = nullptr;
-  aiTaskIcon = nullptr;
-  aiTask = nullptr;
+  aiPhaseDot = nullptr;
+  aiPhase = nullptr;
+  aiPreviewBox = nullptr;
+  aiPreviewTag = nullptr;
+  aiPreview = nullptr;
+  aiSessionStats = nullptr;
+  aiSessionMoreBtn = nullptr;
   aiActivityCard = nullptr;
   aiInfoCard = nullptr;
   aiInfoTitle = nullptr;
   aiInfoText = nullptr;
   aiModal = nullptr;
   aiModalList = nullptr;
+  aiDetailModal = nullptr;
+  aiDetailKind = nullptr;
+  aiDetailState = nullptr;
+  aiDetailTitle = nullptr;
+  aiDetailMeta = nullptr;
+  aiDetailStats = nullptr;
+  aiDetailTag = nullptr;
+  aiDetailText = nullptr;
+  s_aiDetailId = "";
   aiReqModal = nullptr;
   aiReqKind = nullptr;
   aiReqSession = nullptr;

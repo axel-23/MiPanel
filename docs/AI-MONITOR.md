@@ -44,10 +44,16 @@ Ruta: `tools/ai-bridge/`.
   - `GET /health`
   - `GET /state`
   - `GET /pending`
+  - `GET /detail?session=<id>`
   - `POST /permission`
   - `POST /form`
-- `/state` incluye `lastEventAt` y `lastEventAge` por sesion para ordenar y
-  mostrar la antiguedad de la ultima actividad.
+- `/state` incluye `lastEventAt`, `lastEventAge`, `project`, `phase`, `preview`,
+  `previewKind`, `agents`, `tokens`, `elapsed` y `outcome` por sesion.
+- El puente sigue el ultimo mensaje de OpenCode (razonamiento, texto y
+  herramienta) con `limit=3` y expone una vista corta en `/state`; el texto
+  completo se sirve en `/detail`, con un limite de 4 KB.
+- El nivel de riesgo del permiso se calcula en el puente y se envia en
+  `/pending`; la pantalla conserva el calculo local como respaldo.
 
 Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
 
@@ -65,8 +71,12 @@ Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
   despues por actividad reciente. Cada fila muestra agente, estado y
   antiguedad; se desplaza sola a la sesion seleccionada y se refresca si
   llega estado nuevo.
-- **Tarjeta de sesion**: titulo, agente/modelo, estado EN CURSO/EN REPOSO,
-  tiempo y tarea actual en una linea.
+- **Tarjeta de sesion**: titulo, proyecto/agentes/modelo, estado, fase
+  (pensando, respondiendo, ejecutando, decidido, completada), vista corta del
+  pensamiento/respuesta/comando, tiempo, tokens y agentes.
+- **Detalle**: boton **Ver** que abre una hoja con la respuesta completa en una
+  caja scrollable, contexto de la sesion y metricas. El texto completo se pide
+  al puente solo al abrir el detalle para no cargar el sondeo.
 - **Tarjeta de actividad**: ultimos 3 hitos filtrados (permisos, preguntas,
   herramientas, comandos, ejecuciones), con color y antiguedad.
 - **Estados vacios/offline**: tarjeta con el motivo y la accion recomendada

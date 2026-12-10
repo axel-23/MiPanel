@@ -17,6 +17,9 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - UI/UX del monitor IA rediseñada con tarjetas Aurora, pill de estado, chips de sesion con punto, tarjeta de tarea, actividad filtrada y estados vacios/offline.
 - Chips de sesion limitados a 3 (seleccionada + 2 con actividad mas reciente); el resto queda en la hoja **Lista**, con contador.
 - La hoja **Lista** ordena pendiente primero, luego la seleccionada y despues por actividad reciente; muestra agente y antiguedad, se actualiza si llega estado nuevo y se desplaza a la sesion seleccionada.
+- La tarjeta de sesion muestra fase (pensando, respondiendo, ejecutando, decidido, completada), vista corta del pensamiento/respuesta/comando, tiempo, tokens y agentes.
+- Boton **Ver** con hoja de detalle: respuesta completa con scroll, contexto de la sesion y metricas. El detalle se pide al puente solo al abrirlo (`/detail`), no en cada sondeo.
+- El puente calcula el nivel de riesgo del permiso y lo envia en `/pending`; la pantalla lo usa y conserva el calculo local como respaldo.
 - Modal de aprobacion a pantalla completa con el comando en caja scrollable, nivel de riesgo, **Permitir / Siempre / Denegar** y doble confirmacion de **Siempre**; preguntas con opciones, si/no o teclado.
 - Puente IA multiplataforma: `run.bat` en Windows, `run.sh` en Linux y deteccion de `opencode`/`opencode-cli` en rutas Windows/Linux.
 
@@ -24,6 +27,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 - La pagina IA se construye solo al abrirla y se libera al salir; el servicio del puente corre dentro de la tarea de clima para no quitar el bloque interno que necesitan los TLS de clima/cripto.
 - La actividad del monitor muestra solo hitos (permisos, preguntas, herramientas, comandos y ejecuciones); los deltas de razonamiento/texto no llenan la lista.
+- El puente sigue el ultimo mensaje de cada sesion (`/api/session/<id>/message?limit=3`) para fase, preview, agentes y detalle; `/state` incluye `project`, `phase`, `preview`, `previewKind`, `agents`, `tokens`, `elapsed` y `outcome`.
+- La salida de `opencode-cli` se decodifica como UTF-8 (antes fallaba con caracteres fuera de cp1252 en Windows).
 
 ### Fixed
 

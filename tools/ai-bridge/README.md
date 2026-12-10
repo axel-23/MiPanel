@@ -77,8 +77,9 @@ Todas las rutas requieren la cabecera `X-MiPanel-Token`.
 | Metodo | Ruta | Descripcion |
 |---|---|---|
 | GET | `/health` | Estado del puente y de OpenCode |
-| GET | `/state` | Sesiones activas, tarea actual y pendiente |
+| GET | `/state` | Sesiones, fase, preview, tokens, agentes y pendiente |
 | GET | `/pending` | Solo el contador y el primer pendiente (badge) |
+| GET | `/detail?session=<id>` | Respuesta/pensamiento completo de una sesion |
 | POST | `/permission` | `{ "id": "...", "decision": "once\|always\|reject" }` |
 | POST | `/form` | `{ "id": "...", "answer": { ... } }` |
 

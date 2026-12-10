@@ -35,6 +35,12 @@ static String s_url;
 static String s_token;
 static bool   s_notify = true;
 
+static String s_detailSession;
+static String s_detailKind;
+static String s_detailText;
+static bool   s_detailReady = false;
+static bool   s_detailLoading = false;
+
 static void bumpLocked() {
   s_version++;
 }
@@ -173,6 +179,14 @@ static void fillState(DynamicJsonDocument& doc, AiState& next) {
     info.taskAge = s["taskAge"] | 0;
     info.lastEventAt = (uint32_t)(s["lastEventAt"].as<double>());
     info.lastEventAge = s["lastEventAge"] | 0;
+    info.project = s["project"] | "";
+    info.phase = s["phase"] | "";
+    info.preview = s["preview"] | "";
+    info.previewKind = s["previewKind"] | "";
+    info.agents = s["agents"] | "";
+    info.tokens = s["tokens"] | 0;
+    info.elapsed = s["elapsed"] | 0;
+    info.outcome = s["outcome"] | "";
   }
 
   next.eventCount = 0;
@@ -198,6 +212,7 @@ static void fillState(DynamicJsonDocument& doc, AiState& next) {
       p.sessionTitle = pending["sessionTitle"] | "";
       p.action = pending["action"] | "";
       p.message = pending["message"] | "";
+      p.risk = pending["risk"]["level"] | "";
       p.resourceCount = 0;
       for (JsonVariant r : pending["resources"].as<JsonArray>()) {
         if (p.resourceCount >= AI_MAX_RESOURCES) break;
@@ -273,6 +288,57 @@ static void fetchPending() {
   xSemaphoreGive(s_mutex);
 }
 
+static void fetchDetail() {
+  String sid;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  sid = s_detailSession;
+  xSemaphoreGive(s_mutex);
+  if (!sid.length()) {
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    s_detailLoading = false;
+    xSemaphoreGive(s_mutex);
+    return;
+  }
+  if (!s_url.length() || !s_token.length()) {
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    s_detailLoading = false;
+    s_detailReady = false;
+    xSemaphoreGive(s_mutex);
+    return;
+  }
+
+  static DynamicJsonDocument doc(6144);
+  doc.clear();
+  int code = 0;
+  String err;
+  if (!httpGetJson(s_url + "/detail?session=" + sid, s_token, doc, code, err)) {
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_detailSession == sid) {
+      s_detailLoading = false;
+      s_detailReady = false;
+      s_detailText = "";
+      s_detailKind = "";
+      bumpLocked();
+    }
+    xSemaphoreGive(s_mutex);
+    return;
+  }
+
+  String kind = doc["kind"] | "text";
+  String text = doc["text"] | "";
+  if (text.length() > 4096) text = text.substring(0, 4096);
+
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  if (s_detailSession == sid) {
+    s_detailKind = kind;
+    s_detailText = text;
+    s_detailReady = true;
+    s_detailLoading = false;
+    bumpLocked();
+  }
+  xSemaphoreGive(s_mutex);
+}
+
 static void processAction(const AiAction& action) {
   if (!s_url.length() || !s_token.length()) return;
 
@@ -333,6 +399,14 @@ void aiMonitorService() {
     loadConfigSnapshot(s_url, s_token, s_notify);
     s_configDirty = false;
     s_lastPoll = 0;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    s_detailSession = "";
+    s_detailKind = "";
+    s_detailText = "";
+    s_detailReady = false;
+    s_detailLoading = false;
+    bumpLocked();
+    xSemaphoreGive(s_mutex);
   }
 
   bool active = s_active;
@@ -355,6 +429,12 @@ void aiMonitorService() {
   if (s_queue && xQueueReceive(s_queue, &action, 0) == pdTRUE) {
     processAction(action);
   }
+
+  bool needDetail = false;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  needDetail = s_detailLoading;
+  xSemaphoreGive(s_mutex);
+  if (needDetail) fetchDetail();
 }
 
 void aiMonitorBegin() {
@@ -367,6 +447,11 @@ void aiMonitorBegin() {
   s_version = 1;
   s_configDirty = true;
   s_lastPoll = 0;
+  s_detailSession = "";
+  s_detailKind = "";
+  s_detailText = "";
+  s_detailReady = false;
+  s_detailLoading = false;
 }
 
 void aiMonitorSetActive(bool active) {
@@ -400,6 +485,44 @@ void aiMonitorCopy(AiState& out) {
   xSemaphoreTake(s_mutex, portMAX_DELAY);
   out = s_state;
   xSemaphoreGive(s_mutex);
+}
+
+void aiMonitorRequestDetail(const String& sessionID) {
+  if (!s_mutex || !sessionID.length()) return;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  if (s_detailSession != sessionID) {
+    s_detailSession = sessionID;
+    s_detailKind = "";
+    s_detailText = "";
+    s_detailReady = false;
+  }
+  if (!s_detailReady) s_detailLoading = true;
+  bumpLocked();
+  xSemaphoreGive(s_mutex);
+}
+
+bool aiMonitorDetailReady(const String& sessionID) {
+  if (!s_mutex) return false;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  bool ready = (s_detailSession == sessionID && s_detailReady);
+  xSemaphoreGive(s_mutex);
+  return ready;
+}
+
+String aiMonitorDetailKind() {
+  if (!s_mutex) return String();
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  String kind = s_detailKind;
+  xSemaphoreGive(s_mutex);
+  return kind;
+}
+
+String aiMonitorDetailText() {
+  if (!s_mutex) return String();
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  String text = s_detailText;
+  xSemaphoreGive(s_mutex);
+  return text;
 }
 
 bool aiMonitorReplyPermission(const String& id, const char* decision) {

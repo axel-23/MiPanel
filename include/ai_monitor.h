@@ -22,6 +22,14 @@ struct AiSessionInfo {
   uint32_t taskAge;
   uint32_t lastEventAt;
   uint32_t lastEventAge;
+  String   project;
+  String   phase;
+  String   preview;
+  String   previewKind;
+  String   agents;
+  uint32_t tokens;
+  uint32_t elapsed;
+  String   outcome;
 };
 
 struct AiPendingPermission {
@@ -32,6 +40,7 @@ struct AiPendingPermission {
   String   message;
   String   resources[AI_MAX_RESOURCES];
   uint8_t  resourceCount;
+  String   risk;
   bool     canAlways;
 };
 
@@ -91,6 +100,10 @@ void     aiMonitorCopy(AiState& out);
 bool aiMonitorReplyPermission(const String& id, const char* decision);
 bool aiMonitorReplyForm(const String& id, const String& answerJson);
 String aiMonitorTest();
+void   aiMonitorRequestDetail(const String& sessionID);
+bool   aiMonitorDetailReady(const String& sessionID);
+String aiMonitorDetailKind();
+String aiMonitorDetailText();
 
 bool   aiTokenConfigured();
 String aiTokenGet();
