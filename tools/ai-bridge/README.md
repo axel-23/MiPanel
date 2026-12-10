@@ -25,14 +25,29 @@ Puente local entre **OpenCode** y la pestana **IA** del MiPanel.
 
 3. Pon ese token en `bridge.json`.
 4. Si hace falta, pon la ruta de `opencode-cli` en `opencode_cli`. Si se deja
-   vacio, el puente lo busca en el PATH y en
-   `%APPDATA%\ai.opencode.desktop\cli\*\opencode-cli.exe`.
+   vacio, el puente lo busca en el `PATH` y en las rutas habituales de Windows
+   (`%APPDATA%\ai.opencode.desktop\cli\*\opencode-cli.exe`) y Linux
+   (`~/.opencode/bin/opencode`, `~/.config/ai.opencode.desktop/cli/*/opencode-cli`,
+   `/usr/local/bin/opencode`...).
 
 ## Arranque
+
+### Windows
 
 ```bat
 run.bat
 ```
+
+### Linux
+
+```bash
+cd tools/ai-bridge
+chmod +x run.sh
+./run.sh
+```
+
+Si no encuentra OpenCode, comprueba la ruta real con `which opencode` o
+`which opencode-cli` y ponla en `opencode_cli`.
 
 El puente imprime la URL LAN, por ejemplo:
 
@@ -47,7 +62,12 @@ En **Ajustes web** del MiPanel:
 - Token: el de `bridge.json`
 - Aviso: activado si quieres badge en el dock.
 
-Si Windows pregunta por el firewall, permite el acceso en redes privadas.
+Firewall:
+
+- **Windows**: si pregunta, permite el acceso en redes privadas.
+- **Linux (ufw)**: `sudo ufw allow from 192.168.0.0/24 to any port 8787 proto tcp`
+  (ajusta la subred a la de tu LAN).
+
 No abras el puerto en el router.
 
 ## API para el panel
