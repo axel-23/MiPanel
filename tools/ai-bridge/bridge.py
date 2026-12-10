@@ -37,7 +37,7 @@ DEFAULTS = {
     "forms_refresh_ms": 15000,
     "titles_refresh_ms": 60000,
     "http_timeout_ms": 8000,
-    "max_sessions": 8,
+    "max_sessions": 5,
     "max_text": 160,
 }
 
@@ -262,7 +262,7 @@ class Bridge:
                 "placeholder": short(field.get("placeholder") or "", 80),
                 "default": field.get("default"),
                 "custom": bool(field.get("custom", False)),
-                "options": options[:8],
+                "options": options[:4],
             })
         self.forms[fid] = {
             "kind": "form",
@@ -270,7 +270,7 @@ class Bridge:
             "sessionID": sid,
             "created": now(),
             "title": short(first(data, "title") or "Pregunta", 120),
-            "fields": fields[:8],
+            "fields": fields[:3],
             "metadata": first(data, "metadata") or {},
         }
         self.touch()
@@ -584,7 +584,7 @@ class Bridge:
                     "canAlways": True,
                 }
             fields = []
-            for field in (item.get("fields") or [])[:4]:
+            for field in (item.get("fields") or [])[:3]:
                 fields.append({
                     "key": field.get("key"),
                     "title": field.get("title"),
@@ -615,6 +615,7 @@ class Bridge:
             sessions = sessions[: self.cfg["max_sessions"]]
             out_sessions = []
             for session in sessions:
+                task_since = session.get("taskSince") or 0
                 out_sessions.append({
                     "id": session.get("id"),
                     "title": short(session.get("title") or session.get("id"), 60),
@@ -622,7 +623,8 @@ class Bridge:
                     "agent": short(session.get("agent") or "", 30),
                     "model": short(session.get("model") or "", 40),
                     "task": short(session.get("task") or "", 120),
-                    "taskSince": session.get("taskSince") or 0,
+                    "taskSince": task_since,
+                    "taskAge": int(max(0, now() - task_since)) if task_since else 0,
                     "lastEvent": short(session.get("lastEvent") or "", 120),
                     "lastEventAt": session.get("lastEventAt") or 0,
                 })
