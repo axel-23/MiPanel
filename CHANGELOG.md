@@ -30,6 +30,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Los fallos al responder permisos o formularios muestran un aviso en el panel.
 - La respuesta de permisos reintenta con la clave `reply` en versiones nuevas de OpenCode.
 - El detalle de Claude ya no mezcla los nombres de archivo con las etiquetas de color al ajustar lineas; ahora usa un `lv_spangroup` para colorear el texto inline con wrapping.
+- El detalle con spans usa una altura calculada (maximo 2000 px) para evitar un bloqueo de layout de LVGL al abrirlo.
 
 ## [1.4.0] - 2026-12-09
 
