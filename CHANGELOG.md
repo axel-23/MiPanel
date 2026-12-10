@@ -6,6 +6,25 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Added
+
+- El detalle de IA interpreta Markdown con colores para titulos, enfasis, codigo, enlaces, listas y tablas, usando un solo label de LVGL.
+- Los formularios `multiselect` de OpenCode se pueden responder desde el panel enviando un array.
+
+### Changed
+
+- Los tokens de la tarea y la velocidad `tok/s` del monitor IA se calculan como en OpenCode, descontando las esperas de herramientas.
+- El detalle abierto se refresca cada 4 s y fuerza una consulta fresca al abrirlo.
+- Se deshabilitan temporalmente los endpoints `/api/ai/test` y `/api/debug`; se quita el boton **Probar** de Ajustes web.
+
+### Fixed
+
+- Los acentos del detalle ya no salen como cuadros; el puente normaliza el texto a ASCII.
+- La respuesta final muestra el texto real en lugar de `tool.success`.
+- Un formulario `multiselect` ya no deja los botones bloqueados sin error ni detiene la sesion.
+- Los fallos al responder permisos o formularios muestran un aviso en el panel.
+- La respuesta de permisos reintenta con la clave `reply` en versiones nuevas de OpenCode.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added
