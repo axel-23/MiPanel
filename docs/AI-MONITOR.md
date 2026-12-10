@@ -61,7 +61,7 @@ Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
 
 ## Panel
 
-- Quinta pestana del dock: **Clima · Cripto · Imagenes · Ajustes · IA**.
+- Cuarta pestana del dock: **Clima · Cripto · Imagenes · IA · Ajustes**.
 - La pagina IA se construye al abrirla y se libera al salir, para no quitar
   memoria a los TLS de clima/cripto.
 - Cabecera con **pill de estado** (Conectado / Sin conexion / Sin OpenCode),
@@ -76,9 +76,10 @@ Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
 - **Tarjeta de sesion**: titulo, proyecto/agentes/modelo, estado, fase
   (pensando, respondiendo, ejecutando, decidido, completada), vista corta del
   pensamiento/respuesta/comando, tiempo, tokens y agentes.
-- **Detalle**: boton **Ver** que abre una hoja con la respuesta completa en una
-  caja scrollable, contexto de la sesion y metricas. El texto completo se pide
-  al puente solo al abrir el detalle para no cargar el sondeo.
+- **Detalle**: boton **Ver** junto a la etiqueta de respuesta que abre una hoja
+  con la respuesta completa en una caja scrollable, contexto de la sesion y
+  metricas. El texto completo se pide al puente solo al abrir el detalle para no
+  cargar el sondeo.
 - **Tarjeta de actividad**: ultimos 3 hitos filtrados (permisos, preguntas,
   herramientas, comandos, ejecuciones), con color y antiguedad.
 - **Estados vacios/offline**: tarjeta con el motivo y la accion recomendada
