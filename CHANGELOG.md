@@ -10,6 +10,14 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 - Feedback de conexion en la pantalla WiFi del panel: al conectar aparece un panel verde con check, red, IP y senal; la contrasena se limpia y el teclado se oculta.
 - Boton "Olvidar red" en la pantalla WiFi del panel para borrar las credenciales guardadas.
+- Pestana **IA** en el panel: sesiones activas de OpenCode, tarea actual, cambio de sesion, permisos (permitir/siempre/denegar), preguntas con opciones o teclado y badge en el dock.
+- Puente Python `tools/ai-bridge/` que lee OpenCode por `opencode-cli` (SSE + REST) y expone `/health`, `/state`, `/pending`, `/permission` y `/form` con token.
+- Configuracion del puente (URL, token y avisos) en Ajustes web; el token se guarda en Preferences y no se devuelve en `/api/config`.
+- Endpoint `/api/ai/test` para probar la conexion con el puente.
+
+### Changed
+
+- La pagina IA se construye solo al abrirla y se libera al salir; el servicio del puente corre dentro de la tarea de clima para no quitar el bloque interno que necesitan los TLS de clima/cripto.
 
 ### Fixed
 

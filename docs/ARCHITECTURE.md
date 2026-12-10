@@ -33,11 +33,12 @@ El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler(
 ## Modulos
 
 - `main.cpp`: inicializacion de hardware, LVGL, brillo por PWM + overlay, captura del framebuffer y blit directo.
-- `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/Ajustes), visor, teclado WiFi, slider de brillo e iconos.
+- `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/Ajustes/IA), visor, teclado WiFi, slider de brillo e iconos.
+- `ai_monitor.*`: estado del puente de IA, polling, permisos, formularios y cola de respuestas. El servicio corre dentro de la tarea de clima para no reservar otra pila interna.
 - `net_weather.*`: Open-Meteo, geocoding y mapeo de codigos WMO.
 - `net_crypto.*`: CoinGecko simple price, historico `market_chart`, volumen y cache.
 - `images.*`: escaneo de LittleFS, JPEG/PNG/GIF, escalado, canvas LVGL y composicion GIF.
-- `webui.*`: servidor HTTP, config, estado, historial, tema, brillo, escaneo WiFi, geocode, upload, delete, show, screenshot y OTA.
+- `webui.*`: servidor HTTP, config, estado, historial, tema, brillo, escaneo WiFi, geocode, upload, delete, show, screenshot, OTA y configuracion/prueba del puente de IA.
 - `webui_html.h` / `webui_css.h` / `webui_js.h`: panel Aurora separado, servido como `/`, `/style.css` y `/app.js`.
 - `wifi_manager.*`: AP+STA, credenciales, escaneo asincrono con cache y reintentos con espera creciente.
 - `app_config.*`: modelo de configuracion y persistencia JSON.
@@ -65,6 +66,22 @@ duty) y el contenido se oscurece con un overlay negro en `lv_layer_top()`.
 Los GIF se vuelcan directo al panel, sin pasar por LVGL, asi que cuando el
 overlay esta activo se atenuan con LUTs R/G/B calculadas a partir del alfa del
 overlay. Al subir imagenes la luz se apaga y se restaura el brillo configurado.
+
+## Monitor IA
+
+`tools/ai-bridge/bridge.py` corre en el PC y habla con OpenCode mediante
+`opencode-cli`: abre el SSE de `/api/event`, reconcilia sesiones/permisos/
+formularios por REST y expone un API compacto con token en la LAN.
+
+En el panel, `ai_monitor.cpp` mantiene el estado (sesiones, tarea, permiso,
+formulario), encola las respuestas y las envia al puente. Para no consumir otra
+pila interna, `aiMonitorService()` se llama desde la tarea de clima cada 2 s.
+La pagina IA se construye al abrirla y se destruye al salir; el teclado de
+respuesta se crea solo cuando hace falta. El token del puente vive en
+Preferences y no forma parte de `/config.json`.
+
+El monitor no llama a ningun modelo: solo lee estado y envia decisiones a los
+endpoints de permisos/formularios de OpenCode.
 
 ## Subida de imagenes
 

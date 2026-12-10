@@ -12,9 +12,10 @@ Version estable: **1.3.0** (Aurora UI). El detalle esta en `CHANGELOG.md`.
 - **Grafica historica en la web**: mismo estilo, con selector de moneda y rango, ejes de precio, referencia inicial, precio actual y volumen.
 - **Galeria** JPG, JPEG, PNG y GIF en LittleFS, con visor a pantalla completa.
 - **WiFi** configurable por teclado tactil y por web.
+- **Monitor IA**: sesiones activas de OpenCode, tarea actual, permisos y preguntas desde la pantalla tactil, con badge en el dock.
 - **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
 - **OTA dual app0/app1** con subida de firmware `.bin` desde la web. Sin recovery WiFi: si falla, recuperacion por USB-C.
-- **UI LVGL 8.3** con dock inferior: Clima / Cripto / Imagenes / Ajustes, con tema oscuro/claro persistente.
+- **UI LVGL 8.3** con dock inferior: Clima / Cripto / Imagenes / Ajustes / IA, con tema oscuro/claro persistente.
 - **Panel web Aurora** con navegacion por secciones, tema claro/oscuro y OTA.
 
 ## Capturas
@@ -120,6 +121,24 @@ En el teclado tactil, la tecla con el icono de teclado oculta el teclado (toca l
 
 > Al buscar redes, la radio recorre canales y el AP puede perder la conexion unos segundos. La pantalla y la web esperan y reintentan solas; las redes encontradas se guardan en cache hasta 2 min para no repetir el corte.
 
+## Monitor IA
+
+La quinta pestana del panel muestra las sesiones activas de **OpenCode**, la
+tarea actual, los permisos pendientes y las preguntas que hace el agente.
+Permite cambiar de sesion, permitir/denegar/recordar permisos y responder con
+opciones o con el teclado tactil. El monitor **no llama a ningun modelo** ni
+consume tokens/critditos por si mismo.
+
+1. En el PC, arranca el puente: `tools/ai-bridge/run.bat`
+   (copia `bridge.json.example` a `bridge.json` y pon un token largo).
+2. En **Ajustes web > Monitor IA**, pon la URL del PC
+   (`http://IP_DEL_PC:8787`) y el token del puente.
+3. Abre la pestana **IA** del panel.
+
+El detalle del puente, endpoints y seguridad esta en
+[tools/ai-bridge/README.md](tools/ai-bridge/README.md) y en
+[docs/AI-MONITOR.md](docs/AI-MONITOR.md).
+
 ## Panel web
 
 Diseno **Aurora** con sidebar en escritorio, navegacion superior en pantallas estrechas y tema claro/oscuro.
@@ -174,11 +193,12 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/show?name=...` | abrir imagen en el visor |
 | GET | `/api/close` | cerrar visor |
 | GET | `/api/next` / `/api/prev` | siguiente / anterior imagen |
-| GET | `/api/tab?n=0..3` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes); `&r=0..3` fija el rango de la grafica |
+| GET | `/api/tab?n=0..4` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes, 4 IA); `&r=0..3` fija el rango de la grafica |
 | GET | `/api/theme?light=0/1` | cambiar el tema de la pantalla (persistente) |
 | GET | `/api/history?id=...&r=0..3` | historico de precio y volumen (64 puntos) para la web |
 | GET | `/api/screenshot` | generar captura en PSRAM (sin escribir flash) |
 | GET | `/api/brightness?v=5..100[&save=1]` | cambiar el brillo; `save=1` lo persiste |
+| GET | `/api/ai/test` | probar la URL/token del puente de IA |
 | GET | `/screenshot.bmp` | descargar la captura actual (se genera al pedirla) |
 | GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |
 | GET | `/api/debug` | informacion de depuracion |
