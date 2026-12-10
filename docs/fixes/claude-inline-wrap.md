@@ -23,6 +23,8 @@ pintando el parametro `D97706` como texto.
 - El detalle del panel usa un `lv_spangroup` en lugar de un `lv_label`: cada
   segmento de color es un span independiente y LVGL puede envolver el texto sin
   mezclar el parametro de color con el contenido.
+- El spangroup usa una altura calculada (maximo 2000 px) en vez de
+  `LV_SIZE_CONTENT`, que bloqueaba el layout al abrir el detalle.
 - El color se mantiene tambien en titulos, bloques de codigo y separadores.
 
 ## Pruebas
