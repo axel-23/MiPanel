@@ -74,7 +74,9 @@ def short(value, limit: int = 160) -> str:
 
 # Colores elegidos para que se lean tanto en tema oscuro como claro.
 LVGL_HEAD_COLOR = "0EA5E9"
+LVGL_BOLD_COLOR = "0EA5E9"
 LVGL_CODE_COLOR = "D97706"
+LVGL_LINK_COLOR = "2563EB"
 LVGL_MUTED_COLOR = "64748B"
 
 _INLINE_RE = re.compile(
@@ -103,16 +105,7 @@ def _lvgl_escape(text: str) -> str:
 def _lvgl_color(text: str, color: str) -> str:
     if not text:
         return ""
-    # Un '#' literal dentro de un color rompe el estado interno de LVGL.
-    # Se cierra el color, se pinta el '#' como texto normal y se reabre.
-    parts = text.split("#")
-    out: list[str] = []
-    for index, part in enumerate(parts):
-        if part:
-            out.append(f"#{color} {part}#")
-        if index < len(parts) - 1:
-            out.append("##")
-    return "".join(out)
+    return f"#{color} {_lvgl_escape(text)}#"
 
 
 def _strip_md(text: str) -> str:
@@ -134,7 +127,7 @@ def _inline_markdown(text: str) -> str:
         out.append(_lvgl_escape(text[pos:match.start()]))
         token = match.group(0)
         if token.startswith("`") and token.endswith("`") and len(token) >= 2:
-            out.append(_lvgl_escape(token[1:-1]))
+            out.append(_lvgl_color(token[1:-1], LVGL_CODE_COLOR))
         elif token.startswith("![") or token.startswith("["):
             link = _LINK_RE.match(token)
             if link:
@@ -146,17 +139,17 @@ def _inline_markdown(text: str) -> str:
                     shown = f"{label} ({url})"
                 if image:
                     shown = "Imagen: " + shown
-                out.append(_lvgl_escape(shown))
+                out.append(_lvgl_color(shown, LVGL_LINK_COLOR))
             else:
                 out.append(_lvgl_escape(token))
         elif token.startswith("**") and token.endswith("**"):
-            out.append(_lvgl_escape(_strip_md(token[2:-2]).strip()))
+            out.append(_lvgl_color(_strip_md(token[2:-2]).strip(), LVGL_BOLD_COLOR))
         elif token.startswith("__") and token.endswith("__"):
-            out.append(_lvgl_escape(_strip_md(token[2:-2]).strip()))
+            out.append(_lvgl_color(_strip_md(token[2:-2]).strip(), LVGL_BOLD_COLOR))
         elif token.startswith("~~") and token.endswith("~~"):
             out.append(_lvgl_escape(_strip_md(token[2:-2])))
         elif token.startswith("<http"):
-            out.append(_lvgl_escape(token[1:-1]))
+            out.append(_lvgl_color(token[1:-1], LVGL_LINK_COLOR))
         elif token.startswith("*") and token.endswith("*"):
             out.append(_lvgl_escape(_strip_md(token[1:-1])))
         elif token.startswith("_") and token.endswith("_"):
