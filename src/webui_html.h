@@ -275,7 +275,6 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="aiNotify" style="width:auto"> Badge en el dock</label>
           <div class="row" style="margin-top:12px">
             <button class="btn primary" onclick="saveAi()">Guardar IA</button>
-            <button class="btn" onclick="testAi()">Probar</button>
             <button class="btn" onclick="openAiTab()">Abrir en el panel</button>
           </div>
           <div class="row" style="margin-top:8px"><button class="btn danger" onclick="clearAiToken()">Borrar token</button></div>
