@@ -1,0 +1,9 @@
+{
+  "bind": "127.0.0.1",
+  "port": 8788,
+  "token": "test-token",
+  "opencode_cli": "mock_opencode_cli.py",
+  "reconcile_ms": 2000,
+  "forms_refresh_ms": 2000,
+  "titles_refresh_ms": 5000
+}

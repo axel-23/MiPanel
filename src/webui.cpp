@@ -16,6 +16,7 @@
 #include "net_crypto.h"
 #include "wifi_manager.h"
 #include "images.h"
+#include "ai_monitor.h"
 #include "ui.h"
 #include "screenshot.h"
 #include "display.h"
@@ -80,6 +81,7 @@ static void handleConfigGet() {
   DynamicJsonDocument doc(2048);
   deserializeJson(doc, j);
   doc["wifiSsid"] = wifiSavedSsid();
+  doc["aiConfigured"] = aiTokenConfigured();
   String out;
   serializeJson(doc, out);
   sendJson(200, out);
@@ -88,12 +90,25 @@ static void handleConfigGet() {
 static void handleConfigPost() {
   String body = server.arg("plain");
   if (body.length() == 0) { sendJson(400, "{\"ok\":false,\"error\":\"body vacio\"}"); return; }
+
+  DynamicJsonDocument tokenDoc(512);
+  if (!deserializeJson(tokenDoc, body)) {
+    if (tokenDoc["aiTokenClear"] | false) {
+      aiTokenClear();
+    } else if (tokenDoc.containsKey("aiToken")) {
+      String token = tokenDoc["aiToken"].as<String>();
+      token.trim();
+      if (token.length()) aiTokenSet(token);
+    }
+  }
+
   if (!configApplyJson(body)) {
     sendJson(400, "{\"ok\":false,\"error\":\"JSON invalido\"}");
     return;
   }
   g_weatherForce = true;
   g_cryptoForce = true;
+  aiMonitorConfigChanged();
   sendJson(200, "{\"ok\":true}");
 }
 
@@ -585,6 +600,10 @@ static void handleTab() {
   sendJson(200, "{\"ok\":true}");
 }
 
+static void handleAiTest() {
+  sendJson(200, aiMonitorTest());
+}
+
 static void handleShow() {
   String name = server.arg("name");
   int n = imagesCount();
@@ -764,6 +783,7 @@ void webuiBegin() {
   server.on("/api/wifi/scan", HTTP_GET, handleWifiScan);
   server.on("/api/wifi/scan/result", HTTP_GET, handleWifiScanResult);
   server.on("/api/brightness", HTTP_GET, handleBrightness);
+  server.on("/api/ai/test", HTTP_GET, handleAiTest);
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/favicon.ico", HTTP_GET, []() { server.send(204, "text/plain", ""); });
   server.onNotFound(handleNotFound);

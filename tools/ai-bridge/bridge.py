@@ -1,0 +1,968 @@
+#!/usr/bin/env python3
+"""MiPanel AI bridge.
+
+Reads the local OpenCode session/event stream through opencode-cli and exposes
+a small token-protected HTTP API for the MiPanel device. The bridge never calls
+a model and never stores provider API keys; it only relays state, permission
+decisions and form answers.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hmac
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+VERSION = "1.0.0"
+
+DEFAULTS = {
+    "bind": "0.0.0.0",
+    "port": 8787,
+    "token": "",
+    "opencode_cli": "",
+    "sse_retry_ms": 2000,
+    "reconcile_ms": 5000,
+    "forms_refresh_ms": 15000,
+    "titles_refresh_ms": 60000,
+    "http_timeout_ms": 8000,
+    "max_sessions": 5,
+    "max_text": 160,
+}
+
+
+def now() -> float:
+    return time.time()
+
+
+def log(msg: str) -> None:
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def short(value, limit: int = 160) -> str:
+    if value is None:
+        return ""
+    text = str(value).replace("\r", " ").replace("\n", " ").strip()
+    if len(text) <= limit:
+        return text
+    return text[: max(0, limit - 3)] + "..."
+
+
+def first(data: dict, *keys):
+    for key in keys:
+        if key in data and data[key] is not None:
+            return data[key]
+    return None
+
+
+def lan_ip() -> str:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("8.8.8.8", 80))
+        return sock.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        sock.close()
+
+
+def find_opencode_cli(cfg: dict, base_dir: Path) -> str | None:
+    configured = str(cfg.get("opencode_cli") or "").strip()
+    if configured:
+        path = Path(configured).expanduser()
+        if not path.is_absolute():
+            path = (base_dir / path).resolve()
+        return str(path) if path.exists() else None
+
+    for name in ("opencode-cli", "opencode"):
+        found = shutil.which(name)
+        if found:
+            return found
+
+    if os.name == "nt":
+        root = Path(os.environ.get("APPDATA", "")) / "ai.opencode.desktop" / "cli"
+        if root.exists():
+            candidates = list(root.glob("*/opencode-cli.exe"))
+            if candidates:
+                def version_key(path: Path):
+                    return tuple(int(part) for part in re.findall(r"\d+", path.parent.name))
+
+                return str(sorted(candidates, key=version_key)[-1])
+    else:
+        for rel in ("~/.opencode/bin/opencode-cli", "~/.local/bin/opencode-cli", "~/.opencode/bin/opencode"):
+            path = Path(rel).expanduser()
+            if path.exists():
+                return str(path)
+
+    return None
+
+
+def format_tool(tool, payload) -> str:
+    if not tool and isinstance(payload, dict):
+        if payload.get("command") or payload.get("cmd"):
+            tool = "shell"
+        elif payload.get("filePath") or payload.get("file_path") or payload.get("path") or payload.get("file"):
+            tool = "file"
+    name = short(tool or "tool", 40)
+    if isinstance(payload, dict):
+        for key in ("command", "cmd"):
+            if payload.get(key):
+                return short(f"{name}: {payload[key]}", 120)
+        for key in ("filePath", "file_path", "path", "file"):
+            if payload.get(key):
+                return short(f"{name}: {payload[key]}", 120)
+        if payload.get("description"):
+            return short(f"{name}: {payload['description']}", 120)
+        try:
+            return short(f"{name}: {json.dumps(payload, ensure_ascii=False)}", 120)
+        except (TypeError, ValueError):
+            return short(f"{name}: {payload}", 120)
+    if payload:
+        return short(f"{name}: {payload}", 120)
+    return name
+
+
+class Bridge:
+    def __init__(self, config: dict, base_dir: Path):
+        self.cfg = config
+        self.base_dir = base_dir
+        self.lock = threading.RLock()
+        self.started = now()
+        self.updated = now()
+        self.opencode_online = False
+        self.sessions: dict[str, dict] = {}
+        self.titles: dict[str, str] = {}
+        self.meta: dict[str, dict] = {}
+        self.permissions: dict[str, dict] = {}
+        self.forms: dict[str, dict] = {}
+        self.last_event = ""
+        self.last_event_at = 0.0
+        self.last_cli_error = ""
+        self.cli = find_opencode_cli(config, base_dir)
+        self.cli_prefix = [sys.executable] if self.cli and self.cli.lower().endswith(".py") else []
+        self._stop = threading.Event()
+        self._sse_proc: subprocess.Popen | None = None
+        self._sse_thread: threading.Thread | None = None
+        self._reconcile_thread: threading.Thread | None = None
+        self._titles_at = 0.0
+        self._forms_at = 0.0
+
+    # ---------------------------------------------------------------- state
+
+    def touch(self) -> None:
+        self.updated = now()
+
+    def ensure_session(self, sid: str, title: str | None = None) -> dict:
+        if not sid:
+            sid = "unknown"
+        session = self.sessions.get(sid)
+        if session is None:
+            meta = self.meta.get(sid) or {}
+            session = {
+                "id": sid,
+                "title": title or self.titles.get(sid) or f"Sesion {sid[-6:]}",
+                "status": "running",
+                "agent": short(meta.get("agent") or "", 30),
+                "model": short(meta.get("model") or "", 40),
+                "task": "",
+                "taskSince": 0.0,
+                "lastEvent": "",
+                "lastEventAt": 0.0,
+            }
+            self.sessions[sid] = session
+        elif title and not session.get("title"):
+            session["title"] = title
+        return session
+
+    def update_session_from_event(self, sid: str, data: dict) -> dict:
+        session = self.ensure_session(sid)
+        agent = first(data, "agent", "agentID")
+        model = first(data, "model", "modelID")
+        if isinstance(agent, dict):
+            agent = first(agent, "id", "name")
+        if isinstance(model, dict):
+            model = first(model, "id", "name")
+        if agent:
+            session["agent"] = short(agent, 30)
+        if model:
+            session["model"] = short(model, 40)
+        return session
+
+    def set_event(self, text: str) -> None:
+        self.last_event = short(text, 160)
+        self.last_event_at = now()
+        self.touch()
+
+    # ------------------------------------------------------------- pending
+
+    def add_permission(self, data: dict) -> None:
+        rid = first(data, "id", "requestID", "requestId")
+        if not rid:
+            return
+        sid = first(data, "sessionID", "sessionId", "session") or ""
+        self.ensure_session(sid)
+        existing = self.permissions.get(rid)
+        self.permissions[rid] = {
+            "kind": "permission",
+            "id": rid,
+            "sessionID": sid,
+            "created": (existing or {}).get("created") or now(),
+            "action": short(first(data, "action") or "permiso", 80),
+            "resources": [short(x, 160) for x in (first(data, "resources") or []) if x is not None],
+            "message": short(first(data, "message") or "", 200),
+            "metadata": first(data, "metadata") or {},
+            "source": first(data, "source") or {},
+        }
+        self.touch()
+
+    def remove_permission(self, data: dict) -> None:
+        for key in ("id", "requestID", "requestId", "permissionID"):
+            rid = data.get(key)
+            if rid and rid in self.permissions:
+                del self.permissions[rid]
+                self.touch()
+                return
+
+    def add_form(self, data: dict) -> None:
+        fid = first(data, "id", "formID", "formId")
+        if not fid:
+            return
+        sid = first(data, "sessionID", "sessionId", "session") or ""
+        self.ensure_session(sid)
+        fields = []
+        for field in (first(data, "fields") or []):
+            if not isinstance(field, dict):
+                continue
+            options = []
+            for option in (field.get("options") or []):
+                if isinstance(option, dict):
+                    options.append({
+                        "value": short(option.get("value"), 80),
+                        "label": short(option.get("label"), 60),
+                    })
+            if field.get("hidden"):
+                continue
+            fields.append({
+                "key": short(field.get("key"), 60),
+                "title": short(field.get("title") or field.get("key"), 80),
+                "description": short(field.get("description") or "", 160),
+                "type": short(field.get("type") or "string", 20),
+                "required": bool(field.get("required", False)),
+                "placeholder": short(field.get("placeholder") or "", 80),
+                "default": field.get("default"),
+                "custom": bool(field.get("custom", False)),
+                "options": options[:4],
+            })
+        self.forms[fid] = {
+            "kind": "form",
+            "id": fid,
+            "sessionID": sid,
+            "created": now(),
+            "title": short(first(data, "title") or "Pregunta", 120),
+            "fields": fields[:3],
+            "metadata": first(data, "metadata") or {},
+        }
+        self.touch()
+
+    def remove_form(self, data: dict) -> None:
+        for key in ("id", "formID", "formId"):
+            fid = data.get(key)
+            if fid and fid in self.forms:
+                del self.forms[fid]
+                self.touch()
+                return
+
+    # -------------------------------------------------------------- events
+
+    def handle_event(self, event: dict) -> None:
+        etype = str(event.get("type") or event.get("event") or "")
+        data = event.get("data")
+        if not isinstance(data, dict):
+            data = {}
+
+        with self.lock:
+            if etype == "server.connected":
+                self.opencode_online = True
+                return
+            if etype == "permission.asked":
+                self.add_permission(data)
+                self.set_event(f"Permiso: {data.get('action') or ''}")
+                return
+            if etype == "permission.replied":
+                self.remove_permission(data)
+                self.set_event("Permiso respondido")
+                return
+            if etype == "form.created":
+                self.add_form(data)
+                self.set_event(f"Pregunta: {data.get('title') or ''}")
+                return
+            if etype in ("form.replied", "form.cancelled"):
+                self.remove_form(data)
+                self.set_event("Pregunta respondida" if etype == "form.replied" else "Pregunta cancelada")
+                return
+
+            sid = first(data, "sessionID", "sessionId", "session")
+            if etype in ("session.created", "session.renamed"):
+                title = first(data, "title", "name")
+                if sid and title:
+                    self.titles[sid] = short(title, 80)
+                    session = self.ensure_session(sid)
+                    session["title"] = self.titles[sid]
+                self.set_event(etype)
+                return
+
+            if etype == "session.tool.called":
+                if sid:
+                    session = self.update_session_from_event(sid, data)
+                    tool = first(data, "name", "tool", "toolName")
+                    tool_input = first(data, "input", "args", "arguments") or {}
+                    task = format_tool(tool, tool_input)
+                    session["task"] = task
+                    session["taskSince"] = now()
+                    session["lastEvent"] = task
+                    session["lastEventAt"] = now()
+                    session["status"] = "running"
+                self.set_event("Herramienta en ejecucion")
+                return
+
+            if etype in ("session.tool.success", "session.tool.failed"):
+                if sid:
+                    session = self.update_session_from_event(sid, data)
+                    session["lastEvent"] = etype.replace("session.", "")
+                    session["lastEventAt"] = now()
+                    session["status"] = "running"
+                self.set_event(etype.replace("session.", ""))
+                return
+
+            if etype == "session.execution.started":
+                if sid:
+                    session = self.update_session_from_event(sid, data)
+                    session["status"] = "running"
+                self.set_event("Ejecucion iniciada")
+                return
+
+            if etype in ("session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"):
+                if sid:
+                    session = self.update_session_from_event(sid, data)
+                    session["status"] = "idle"
+                    session["task"] = ""
+                self.set_event(etype.replace("session.", ""))
+                return
+
+            if etype == "session.idle":
+                if sid:
+                    session = self.update_session_from_event(sid, data)
+                    session["status"] = "idle"
+                    session["task"] = ""
+                self.set_event("Sesion en reposo")
+                return
+
+            if etype in ("session.agent.selected", "session.model.selected"):
+                if sid:
+                    self.update_session_from_event(sid, data)
+                self.set_event(etype)
+                return
+
+            if etype == "experimental.job.updated":
+                info = data.get("info") if isinstance(data.get("info"), dict) else {}
+                job_sid = first(info, "sessionID", "sessionId") or sid
+                if job_sid:
+                    session = self.update_session_from_event(job_sid, info)
+                    kind = short(first(info, "kind") or "job", 20)
+                    title = short(first(info, "title", "command") or "", 120)
+                    status = str(first(info, "status") or "")
+                    if status in ("running", "started", "pending"):
+                        session["status"] = "running"
+                        session["task"] = short(f"{kind}: {title}", 120)
+                        started = (info.get("time") or {}).get("started") if isinstance(info.get("time"), dict) else None
+                        if isinstance(started, (int, float)) and started > 1e12:
+                            session["taskSince"] = started / 1000.0
+                        else:
+                            session["taskSince"] = now()
+                    elif status in ("completed", "exited", "failed", "cancelled"):
+                        session["lastEvent"] = short(f"{kind}: {status}", 120)
+                        session["lastEventAt"] = now()
+                self.set_event(f"job: {first(info, 'status') or ''}")
+                return
+
+            if etype:
+                self.set_event(etype)
+
+    # ---------------------------------------------------------- CLI / REST
+
+    def run_cli(self, args: list[str], timeout: float | None = None):
+        if not self.cli:
+            return None, "opencode-cli no encontrado"
+        cmd = list(self.cli_prefix) + [self.cli] + args
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout or (self.cfg["http_timeout_ms"] / 1000.0),
+            )
+        except subprocess.TimeoutExpired:
+            return None, "opencode-cli agoto el tiempo"
+        except OSError as exc:
+            return None, f"no se pudo ejecutar opencode-cli: {exc}"
+
+        if proc.returncode != 0:
+            message = (proc.stderr or proc.stdout or "").strip()
+            return None, message or f"opencode-cli salio con {proc.returncode}"
+
+        out = (proc.stdout or "").strip()
+        if not out:
+            return {}, None
+        try:
+            return json.loads(out), None
+        except json.JSONDecodeError:
+            start = out.find("{")
+            end = out.rfind("}")
+            if start >= 0 and end > start:
+                try:
+                    return json.loads(out[start : end + 1]), None
+                except json.JSONDecodeError:
+                    pass
+            return None, f"respuesta no JSON: {short(out, 200)}"
+
+    def reconcile(self) -> None:
+        if not self.cli:
+            return
+
+        current = time.time()
+        if current - self._titles_at >= self.cfg["titles_refresh_ms"] / 1000.0:
+            self._titles_at = current
+            data, err = self.run_cli(["api", "get", "/api/session"])
+            if err:
+                self.last_cli_error = err
+            elif data:
+                items = data.get("data") if isinstance(data, dict) else data
+                if isinstance(items, list):
+                    for item in items:
+                        if not isinstance(item, dict):
+                            continue
+                        sid = item.get("id")
+                        if not sid:
+                            continue
+                        self.titles[sid] = short(item.get("title") or self.titles.get(sid) or "", 80)
+                        agent = first(item, "agent", "agentID")
+                        model = first(item, "model", "modelID")
+                        if isinstance(agent, dict):
+                            agent = first(agent, "id", "name")
+                        if isinstance(model, dict):
+                            model = first(model, "id", "name")
+                        self.meta[sid] = {
+                            "agent": short(agent or "", 30),
+                            "model": short(model or "", 40),
+                        }
+
+        data, err = self.run_cli(["api", "get", "/api/session/active"])
+        active: set[str] = set()
+        if err:
+            self.last_cli_error = err
+        elif data:
+            payload = data.get("data") if isinstance(data, dict) else data
+            if isinstance(payload, dict):
+                active = {str(key) for key in payload.keys()}
+            self.opencode_online = True
+
+        with self.lock:
+            for sid in active:
+                session = self.ensure_session(sid, self.titles.get(sid))
+                session["status"] = "running"
+                if self.titles.get(sid):
+                    session["title"] = self.titles[sid]
+                meta = self.meta.get(sid) or {}
+                if meta.get("agent"):
+                    session["agent"] = meta["agent"]
+                if meta.get("model"):
+                    session["model"] = meta["model"]
+            for sid, session in list(self.sessions.items()):
+                if sid not in active and session.get("status") == "running":
+                    session["status"] = "idle"
+
+        data, err = self.run_cli(["api", "get", "/api/permission/request"])
+        if err:
+            self.last_cli_error = err
+        elif data:
+            items = data.get("data") if isinstance(data, dict) else data
+            seen: set[str] = set()
+            if isinstance(items, list):
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    rid = first(item, "id", "requestID", "requestId")
+                    if rid:
+                        seen.add(rid)
+                        with self.lock:
+                            self.add_permission(item)
+            with self.lock:
+                for rid in list(self.permissions.keys()):
+                    if rid not in seen:
+                        del self.permissions[rid]
+                self.opencode_online = True
+
+        if current - self._forms_at >= self.cfg["forms_refresh_ms"] / 1000.0:
+            self._forms_at = current
+            with self.lock:
+                session_ids = set(self.sessions.keys()) | {p["sessionID"] for p in self.permissions.values() if p.get("sessionID")}
+                session_ids |= {f["sessionID"] for f in self.forms.values() if f.get("sessionID")}
+            seen_forms: set[str] = set()
+            for sid in session_ids:
+                if not sid:
+                    continue
+                data, err = self.run_cli(["api", "get", f"/api/session/{sid}/form"])
+                if err or not data:
+                    continue
+                items = data.get("data") if isinstance(data, dict) else data
+                if not isinstance(items, list):
+                    continue
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    fid = first(item, "id", "formID", "formId")
+                    if fid:
+                        seen_forms.add(fid)
+                        with self.lock:
+                            self.add_form(item)
+            with self.lock:
+                for fid in list(self.forms.keys()):
+                    if fid not in seen_forms:
+                        del self.forms[fid]
+
+        with self.lock:
+            self.prune_sessions(active)
+            self.touch()
+
+    def prune_sessions(self, active: set[str]) -> None:
+        keep = set(active)
+        for pending in self.permissions.values():
+            if pending.get("sessionID"):
+                keep.add(pending["sessionID"])
+        for pending in self.forms.values():
+            if pending.get("sessionID"):
+                keep.add(pending["sessionID"])
+        cutoff = now() - 600
+        for sid, session in list(self.sessions.items()):
+            if sid in keep:
+                continue
+            if session.get("lastEventAt", 0) < cutoff:
+                del self.sessions[sid]
+
+    # ------------------------------------------------------------ snapshots
+
+    def pending_entry(self) -> dict | None:
+        with self.lock:
+            candidates = list(self.permissions.values()) + list(self.forms.values())
+            if not candidates:
+                return None
+            item = min(candidates, key=lambda value: value.get("created") or 0)
+            sid = item.get("sessionID") or ""
+            session = self.sessions.get(sid)
+            title = session.get("title") if session else ""
+            if item["kind"] == "permission":
+                return {
+                    "kind": "permission",
+                    "id": item["id"],
+                    "sessionID": sid,
+                    "sessionTitle": short(title or f"Sesion {sid[-6:]}", 60),
+                    "action": item.get("action") or "permiso",
+                    "resources": [short(x, 160) for x in (item.get("resources") or [])[:4]],
+                    "message": item.get("message") or "",
+                    "created": item.get("created") or 0,
+                    "canAlways": True,
+                }
+            fields = []
+            for field in (item.get("fields") or [])[:3]:
+                fields.append({
+                    "key": field.get("key"),
+                    "title": field.get("title"),
+                    "description": field.get("description"),
+                    "type": field.get("type"),
+                    "required": field.get("required", False),
+                    "placeholder": field.get("placeholder"),
+                    "default": field.get("default"),
+                    "custom": field.get("custom", False),
+                    "options": field.get("options") or [],
+                })
+            return {
+                "kind": "form",
+                "id": item["id"],
+                "sessionID": sid,
+                "sessionTitle": short(title or f"Sesion {sid[-6:]}", 60),
+                "title": item.get("title") or "Pregunta",
+                "fields": fields,
+                "created": item.get("created") or 0,
+                "canAlways": False,
+            }
+
+    def state_snapshot(self) -> dict:
+        pending = self.pending_entry()
+        with self.lock:
+            sessions = list(self.sessions.values())
+            sessions.sort(key=lambda item: (item.get("status") != "running", -(item.get("lastEventAt") or 0)))
+            sessions = sessions[: self.cfg["max_sessions"]]
+            out_sessions = []
+            for session in sessions:
+                task_since = session.get("taskSince") or 0
+                out_sessions.append({
+                    "id": session.get("id"),
+                    "title": short(session.get("title") or session.get("id"), 60),
+                    "status": session.get("status") or "idle",
+                    "agent": short(session.get("agent") or "", 30),
+                    "model": short(session.get("model") or "", 40),
+                    "task": short(session.get("task") or "", 120),
+                    "taskSince": task_since,
+                    "taskAge": int(max(0, now() - task_since)) if task_since else 0,
+                    "lastEvent": short(session.get("lastEvent") or "", 120),
+                    "lastEventAt": session.get("lastEventAt") or 0,
+                })
+            count = len(self.permissions) + len(self.forms)
+            result = {
+                "ok": True,
+                "bridge": {
+                    "version": VERSION,
+                    "uptime": int(now() - self.started),
+                    "opencode": self.opencode_online,
+                    "updated": self.updated,
+                    "error": short(self.last_cli_error, 160),
+                },
+                "sessions": out_sessions,
+                "pending": pending,
+                "pendingCount": count,
+                "lastEvent": self.last_event,
+                "lastEventAt": self.last_event_at,
+                "updated": self.updated,
+            }
+        return result
+
+    def pending_snapshot(self) -> dict:
+        pending = self.pending_entry()
+        with self.lock:
+            count = len(self.permissions) + len(self.forms)
+            return {
+                "ok": True,
+                "count": count,
+                "kind": pending["kind"] if pending else "",
+                "id": pending["id"] if pending else "",
+                "sessionTitle": pending["sessionTitle"] if pending else "",
+                "title": pending.get("action") or pending.get("title") if pending else "",
+                "updated": self.updated,
+            }
+
+    def health(self) -> dict:
+        with self.lock:
+            return {
+                "ok": True,
+                "version": VERSION,
+                "uptime": int(now() - self.started),
+                "opencode": self.opencode_online,
+                "cli": self.cli or "",
+                "sessions": len(self.sessions),
+                "pending": len(self.permissions) + len(self.forms),
+                "updated": self.updated,
+                "error": short(self.last_cli_error, 160),
+            }
+
+    # ------------------------------------------------------------- replies
+
+    def reply_permission(self, rid: str, decision: str):
+        if decision not in ("once", "always", "reject"):
+            return 400, {"ok": False, "error": "decision invalida"}
+        with self.lock:
+            pending = self.permissions.get(rid)
+        if not pending:
+            return 404, {"ok": False, "error": "permiso pendiente no encontrado"}
+        body = json.dumps({"decision": decision})
+        _, err = self.run_cli([
+            "api",
+            "post",
+            f"/api/session/{pending['sessionID']}/permission/{rid}/reply",
+            "--data",
+            body,
+        ])
+        if err:
+            return 502, {"ok": False, "error": short(err, 200)}
+        with self.lock:
+            self.permissions.pop(rid, None)
+            self.last_cli_error = ""
+            self.touch()
+        return 200, {"ok": True}
+
+    def reply_form(self, fid: str, answer):
+        if not isinstance(answer, dict):
+            return 400, {"ok": False, "error": "answer debe ser un objeto"}
+        with self.lock:
+            pending = self.forms.get(fid)
+        if not pending:
+            return 404, {"ok": False, "error": "formulario pendiente no encontrado"}
+        body = json.dumps({"answer": answer}, ensure_ascii=False)
+        _, err = self.run_cli([
+            "api",
+            "post",
+            f"/api/session/{pending['sessionID']}/form/{fid}/reply",
+            "--data",
+            body,
+        ])
+        if err:
+            return 502, {"ok": False, "error": short(err, 200)}
+        with self.lock:
+            self.forms.pop(fid, None)
+            self.last_cli_error = ""
+            self.touch()
+        return 200, {"ok": True}
+
+    # ------------------------------------------------------------- threads
+
+    def start(self) -> None:
+        self._sse_thread = threading.Thread(target=self._sse_loop, name="opencode-sse", daemon=True)
+        self._sse_thread.start()
+        self._reconcile_thread = threading.Thread(target=self._reconcile_loop, name="opencode-reconcile", daemon=True)
+        self._reconcile_thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        proc = self._sse_proc
+        if proc and proc.poll() is None:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+
+    def _sse_loop(self) -> None:
+        while not self._stop.is_set():
+            if not self.cli:
+                time.sleep(2)
+                continue
+            cmd = list(self.cli_prefix) + [self.cli, "api", "get", "/api/event"]
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    bufsize=1,
+                )
+            except OSError as exc:
+                self.last_cli_error = f"SSE: {exc}"
+                time.sleep(self.cfg["sse_retry_ms"] / 1000.0)
+                continue
+
+            self._sse_proc = proc
+            log("SSE conectado")
+            try:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    if self._stop.is_set():
+                        break
+                    line = line.rstrip("\r\n")
+                    if line.startswith("data: "):
+                        try:
+                            event = json.loads(line[6:])
+                        except json.JSONDecodeError:
+                            continue
+                        self.opencode_online = True
+                        try:
+                            self.handle_event(event)
+                        except Exception as exc:  # keep the stream alive
+                            log(f"evento ignorado: {exc}")
+                    elif line.startswith(":"):
+                        self.opencode_online = True
+                stderr = ""
+                if proc.stderr is not None:
+                    try:
+                        stderr = proc.stderr.read()
+                    except OSError:
+                        stderr = ""
+                if stderr.strip():
+                    self.last_cli_error = short(stderr.strip(), 200)
+            except OSError as exc:
+                self.last_cli_error = f"SSE lectura: {exc}"
+            finally:
+                if proc.poll() is None:
+                    try:
+                        proc.terminate()
+                    except OSError:
+                        pass
+                self._sse_proc = None
+                self.opencode_online = False
+
+            if not self._stop.is_set():
+                log("SSE desconectado; reintentando")
+                time.sleep(self.cfg["sse_retry_ms"] / 1000.0)
+
+    def _reconcile_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.reconcile()
+            except Exception as exc:
+                self.last_cli_error = short(f"reconcile: {exc}", 200)
+            wait = self.cfg["reconcile_ms"] / 1000.0
+            end = time.time() + wait
+            while not self._stop.is_set() and time.time() < end:
+                time.sleep(0.2)
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MiPanelAIBridge/" + VERSION
+
+    def log_message(self, fmt, *args):  # keep the console readable
+        return
+
+    def _send(self, status: int, payload: dict) -> None:
+        data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _bridge(self) -> Bridge:
+        return self.server.bridge  # type: ignore[attr-defined]
+
+    def _authorized(self) -> bool:
+        bridge = self._bridge()
+        expected = str(bridge.cfg.get("token") or "")
+        provided = self.headers.get("X-MiPanel-Token") or ""
+        if not provided:
+            query = parse_qs(urlparse(self.path).query)
+            provided = (query.get("token") or [""])[0]
+        if expected and hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+            return True
+        self._send(401, {"ok": False, "error": "unauthorized"})
+        return False
+
+    def do_GET(self) -> None:  # noqa: N802
+        if not self._authorized():
+            return
+        path = urlparse(self.path).path
+        bridge = self._bridge()
+        if path == "/health":
+            self._send(200, bridge.health())
+        elif path == "/state":
+            self._send(200, bridge.state_snapshot())
+        elif path == "/pending":
+            self._send(200, bridge.pending_snapshot())
+        else:
+            self._send(404, {"ok": False, "error": "not found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        if not self._authorized():
+            return
+        path = urlparse(self.path).path
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            body = json.loads(raw.decode("utf-8") or "{}")
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send(400, {"ok": False, "error": "JSON invalido"})
+            return
+        if not isinstance(body, dict):
+            self._send(400, {"ok": False, "error": "cuerpo invalido"})
+            return
+
+        bridge = self._bridge()
+        if path == "/permission":
+            rid = str(body.get("id") or "")
+            decision = str(body.get("decision") or "")
+            if not rid:
+                self._send(400, {"ok": False, "error": "falta id"})
+                return
+            status, payload = bridge.reply_permission(rid, decision)
+            self._send(status, payload)
+        elif path == "/form":
+            fid = str(body.get("id") or "")
+            answer = body.get("answer")
+            if not fid:
+                self._send(400, {"ok": False, "error": "falta id"})
+                return
+            status, payload = bridge.reply_form(fid, answer)
+            self._send(status, payload)
+        else:
+            self._send(404, {"ok": False, "error": "not found"})
+
+
+def load_config(path: Path, args: argparse.Namespace) -> dict:
+    cfg = dict(DEFAULTS)
+    if path.exists():
+        with path.open("r", encoding="utf-8-sig") as handle:
+            loaded = json.load(handle)
+        if not isinstance(loaded, dict):
+            raise ValueError("bridge.json debe contener un objeto JSON")
+        cfg.update(loaded)
+    for key, attr in (("bind", "bind"), ("port", "port"), ("token", "token"), ("opencode_cli", "opencode_cli")):
+        value = getattr(args, attr, None)
+        if value not in (None, ""):
+            cfg[key] = value
+    if "port" in cfg:
+        cfg["port"] = int(cfg["port"])
+    return cfg
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="MiPanel AI bridge")
+    parser.add_argument("--config", default=str(Path(__file__).with_name("bridge.json")))
+    parser.add_argument("--bind")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--token")
+    parser.add_argument("--opencode-cli")
+    args = parser.parse_args()
+
+    config_path = Path(args.config).expanduser().resolve()
+    try:
+        cfg = load_config(config_path, args)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        log(f"config invalida: {exc}")
+        return 2
+
+    token = str(cfg.get("token") or "").strip()
+    if not token or token in ("change-me", "cambia-esto-por-un-token-largo"):
+        log("Configura un token largo en bridge.json antes de arrancar.")
+        log("Puedes generarlo con: python -c \"import secrets; print(secrets.token_urlsafe(24))\"")
+        return 2
+
+    bridge = Bridge(cfg, config_path.parent)
+    if not bridge.cli:
+        log("AVISO: no encontre opencode-cli. El puente arrancara sin OpenCode hasta que lo configures.")
+
+    bridge.start()
+    try:
+        server = ThreadingHTTPServer((cfg["bind"], cfg["port"]), Handler)
+    except OSError as exc:
+        log(f"no se pudo escuchar en {cfg['bind']}:{cfg['port']}: {exc}")
+        bridge.stop()
+        return 3
+    server.bridge = bridge  # type: ignore[attr-defined]
+
+    log(f"MiPanel AI bridge {VERSION}")
+    log(f"Escuchando en http://{cfg['bind']}:{cfg['port']}")
+    log(f"URL para el panel: http://{lan_ip()}:{cfg['port']}")
+    log("Token: **** (esta en bridge.json)")
+    if bridge.cli:
+        log(f"opencode-cli: {bridge.cli}")
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        log("Parando...")
+    finally:
+        bridge.stop()
+        server.shutdown()
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

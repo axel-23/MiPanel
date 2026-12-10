@@ -422,14 +422,55 @@ async function loadConfig(){
     $('screenRot').value=String(c.screenSec!=null?c.screenSec:30);
     $('imgRot').value=String(c.slideSec!=null?c.slideSec:10);
     if(c.wifiSsid) $('wSsid').value=c.wifiSsid;
+    if($('aiUrl')) $('aiUrl').value=c.aiUrl||'';
+    if($('aiNotify')) $('aiNotify').checked=c.aiNotify!==false;
+    if($('aiToken')) $('aiToken').value='';
+    aiBadgeSet(!!c.aiConfigured);
     initChartCoins();
     if(document.querySelector('.page.active')?.id==='page-cripto' && !chartData) loadChart(false);
   }catch(e){ console.log(e); }
 }
-async function postConfig(){
+async function postConfig(extra={}){
   const body={city:$('cCity').value.trim(),lat:parseFloat($('cLat').value),lon:parseFloat($('cLon').value),coins:(coinSel.length?coinSel.join(','):(cfg.coins||'')),currency:$('xCur').value,weatherMin:parseInt($('cMin').value||'10'),cryptoSec:parseInt($('xSec').value||'120'),slideSec:parseInt($('imgRot').value||'10'),screenSec:parseInt($('screenRot').value||'30')};
+  if($('aiUrl')) body.aiUrl=$('aiUrl').value.trim();
+  if($('aiNotify')) body.aiNotify=$('aiNotify').checked;
+  const aiToken=$('aiToken')?$('aiToken').value.trim():'';
+  if(aiToken) body.aiToken=aiToken;
+  Object.assign(body, extra||{});
+  if(body.aiTokenClear) delete body.aiToken;
   const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error');
+}
+function aiBadgeSet(configured){ const b=$('aiBadge'); if(!b) return; b.textContent=configured?'Token OK':'Sin token'; b.className='badge '+(configured?'ok':'warn'); }
+async function saveAi(){
+  try{
+    const typed=$('aiToken')?$('aiToken').value.trim():'';
+    await postConfig();
+    if($('aiToken')) $('aiToken').value='';
+    if(cfg){ cfg.aiUrl=$('aiUrl')?$('aiUrl').value.trim():cfg.aiUrl; cfg.aiNotify=$('aiNotify')?$('aiNotify').checked:cfg.aiNotify; cfg.aiConfigured=!!typed||!!cfg.aiConfigured; aiBadgeSet(cfg.aiConfigured); }
+    setMsg('aiMsg','Monitor IA guardado.',true);
+  }catch(e){ setMsg('aiMsg',String(e),false); }
+}
+async function testAi(){
+  setMsg('aiMsg','Probando...',true);
+  try{
+    const j=await api('/api/ai/test');
+    if(j.ok) setMsg('aiMsg','Puente OK'+(j.opencode?' y OpenCode activo':' (OpenCode no disponible)'),true);
+    else setMsg('aiMsg',j.error||'Error',false);
+  }catch(e){ setMsg('aiMsg',String(e),false); }
+}
+async function openAiTab(){
+  try{ await fetch('/api/tab?n=4'); setMsg('aiMsg','Monitor abierto en el panel.',true); }
+  catch(e){ setMsg('aiMsg',String(e),false); }
+}
+async function clearAiToken(){
+  if(!confirm('Borrar el token del puente?')) return;
+  try{
+    await postConfig({aiTokenClear:true});
+    if($('aiToken')) $('aiToken').value='';
+    if(cfg){ cfg.aiConfigured=false; aiBadgeSet(false); }
+    setMsg('aiMsg','Token borrado.',true);
+  }catch(e){ setMsg('aiMsg',String(e),false); }
 }
 async function saveWeather(){ try{ await postConfig(); setMsg('cMsg','Clima guardado. Actualizando...',true); loadStatus(); setTimeout(loadStatus,3500); }catch(e){ setMsg('cMsg',String(e),false); } }
 async function saveCrypto(){

@@ -264,6 +264,27 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       </section>
     </div>
     <section class="card">
+      <div class="card-head"><div><span class="tag">Monitor IA</span><h2>Puente de OpenCode</h2></div><span class="badge" id="aiBadge">--</span></div>
+      <div class="two-col">
+        <div>
+          <label>URL del puente</label><input id="aiUrl" placeholder="http://192.168.0.40:8787">
+          <label>Token</label><input id="aiToken" type="password" placeholder="Dejar vacio para mantener el actual">
+        </div>
+        <div>
+          <label>Avisos</label>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="aiNotify" style="width:auto"> Badge en el dock</label>
+          <div class="row" style="margin-top:12px">
+            <button class="btn primary" onclick="saveAi()">Guardar IA</button>
+            <button class="btn" onclick="testAi()">Probar</button>
+            <button class="btn" onclick="openAiTab()">Abrir en el panel</button>
+          </div>
+          <div class="row" style="margin-top:8px"><button class="btn danger" onclick="clearAiToken()">Borrar token</button></div>
+        </div>
+      </div>
+      <div class="msg" id="aiMsg"></div>
+      <div class="hint">El monitor se ve solo en la pantalla del panel. El token no se devuelve en /api/config; dejalo vacio para conservar el actual.</div>
+    </section>
+    <section class="card">
       <div class="card-head"><div><span class="tag">Automatizacion</span><h2>Rotacion</h2></div></div>
       <div class="row">
         <div class="field"><label>Pantallas</label><select id="screenRot">
