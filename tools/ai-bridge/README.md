@@ -1,0 +1,114 @@
+# MiPanel AI bridge
+
+Puente local entre **OpenCode** y la pestana **IA** del MiPanel.
+
+- Lee sesiones, eventos, permisos y formularios de OpenCode mediante
+  `opencode-cli api ...`.
+- Expone un API HTTP pequeno en la LAN para el panel.
+- No llama a ningun modelo ni consume tokens/creditos por si mismo.
+- No guarda API keys de OpenAI/Gemini/Claude.
+
+## Requisitos
+
+- Python 3.10 o superior.
+- OpenCode en ejecucion en el mismo PC (la CLI `opencode-cli` se detecta sola).
+- El panel y el PC en la misma red local.
+
+## Configuracion
+
+1. Copia `bridge.json.example` a `bridge.json`.
+2. Genera un token largo:
+
+   ```bat
+   python -c "import secrets; print(secrets.token_urlsafe(24))"
+   ```
+
+3. Pon ese token en `bridge.json`.
+4. Si hace falta, pon la ruta de `opencode-cli` en `opencode_cli`. Si se deja
+   vacio, el puente lo busca en el PATH y en
+   `%APPDATA%\ai.opencode.desktop\cli\*\opencode-cli.exe`.
+
+## Arranque
+
+```bat
+run.bat
+```
+
+El puente imprime la URL LAN, por ejemplo:
+
+```text
+URL para el panel: http://192.168.0.40:8787
+Token: **** (esta en bridge.json)
+```
+
+En **Ajustes web** del MiPanel:
+
+- URL del puente: `http://192.168.0.40:8787`
+- Token: el de `bridge.json`
+- Aviso: activado si quieres badge en el dock.
+
+Si Windows pregunta por el firewall, permite el acceso en redes privadas.
+No abras el puerto en el router.
+
+## API para el panel
+
+Todas las rutas requieren la cabecera `X-MiPanel-Token`.
+
+| Metodo | Ruta | Descripcion |
+|---|---|---|
+| GET | `/health` | Estado del puente y de OpenCode |
+| GET | `/state` | Sesiones activas, tarea actual y pendiente |
+| GET | `/pending` | Solo el contador y el primer pendiente (badge) |
+| POST | `/permission` | `{ "id": "...", "decision": "once\|always\|reject" }` |
+| POST | `/form` | `{ "id": "...", "answer": { ... } }` |
+
+Prueba manual:
+
+```bat
+curl -H "X-MiPanel-Token: TU_TOKEN" http://127.0.0.1:8787/health
+curl -H "X-MiPanel-Token: TU_TOKEN" http://127.0.0.1:8787/state
+```
+
+## Prueba sin OpenCode
+
+El modo de prueba usa un CLI simulado:
+
+```bat
+python bridge.py --config test/bridge.test.json
+```
+
+Luego:
+
+```bat
+curl -H "X-MiPanel-Token: test-token" http://127.0.0.1:8788/state
+curl -X POST -H "X-MiPanel-Token: test-token" -H "Content-Type: application/json" ^
+  -d "{\"id\":\"per_mock\",\"decision\":\"once\"}" ^
+  http://127.0.0.1:8788/permission
+```
+
+El simulador guarda el estado en `test/.mock_state.json`; borralo para
+reiniciar las solicitudes pendientes.
+
+## Seguridad
+
+- El puente escucha en `0.0.0.0:8787`; el token protege las rutas.
+- Usalo solo en la LAN. No hagas port-forward ni lo expongas a Internet.
+- El token del puente no es una API key de OpenCode; la autenticacion con
+  OpenCode la resuelve `opencode-cli`.
+- El panel guarda el token en Preferences y no lo devuelve en `/api/config`.
+
+## Claude Code
+
+La primera fase integra solo OpenCode. Mas adelante se pueden anadir hooks
+HTTP de Claude (`PermissionRequest` y `PreToolUse` sobre `AskUserQuestion`)
+sobre el mismo puente, sin cambiar la UI del panel.
+
+## Problemas comunes
+
+- **`opencode-cli no encontrado`**: define `opencode_cli` con la ruta completa.
+- **401**: el token del panel no coincide con `bridge.json`.
+- **`OpenCode no disponible`**: comprueba que OpenCode esta abierto y que
+  `opencode-cli api get /api/info` responde.
+- **SSE desconectado**: el puente reintenta cada 2 s; revisa los logs.
+- **No aparece en el panel**: comprueba que el PC y el panel estan en la misma
+  red y que el firewall permite el puerto.
