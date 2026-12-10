@@ -71,14 +71,20 @@ overlay. Al subir imagenes la luz se apaga y se restaura el brillo configurado.
 
 `tools/ai-bridge/bridge.py` corre en el PC y habla con OpenCode mediante
 `opencode-cli`: abre el SSE de `/api/event`, reconcilia sesiones/permisos/
-formularios por REST y expone un API compacto con token en la LAN.
+formularios por REST y expone un API compacto con token en la LAN. Detecta
+`opencode`/`opencode-cli` en Windows y Linux y arranca con `run.bat` o
+`run.sh`. Mantiene una lista corta de hitos para la tarjeta de actividad; los
+deltas de razonamiento/texto no se envian.
 
-En el panel, `ai_monitor.cpp` mantiene el estado (sesiones, tarea, permiso,
-formulario), encola las respuestas y las envia al puente. Para no consumir otra
-pila interna, `aiMonitorService()` se llama desde la tarea de clima cada 2 s.
-La pagina IA se construye al abrirla y se destruye al salir; el teclado de
-respuesta se crea solo cuando hace falta. El token del puente vive en
-Preferences y no forma parte de `/config.json`.
+En el panel, `ai_monitor.cpp` mantiene el estado (sesiones, tarea, actividad,
+permiso, formulario), encola las respuestas y las envia al puente. Para no
+consumir otra pila interna, `aiMonitorService()` se llama desde la tarea de
+clima cada 2 s. La pagina IA se construye al abrirla y se destruye al salir; el
+teclado de respuesta se crea solo cuando hace falta. La UI usa tarjetas Aurora:
+pill de estado, chips de sesion con punto, tarjeta de tarea, actividad y
+estados vacios/offline. Permisos y preguntas se resuelven en un modal a pantalla
+completa con el comando, nivel de riesgo y botones grandes. El token del puente
+vive en Preferences y no forma parte de `/config.json`.
 
 El monitor no llama a ningun modelo: solo lee estado y envia decisiones a los
 endpoints de permisos/formularios de OpenCode.

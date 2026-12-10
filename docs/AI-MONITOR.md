@@ -11,7 +11,7 @@ el 480x480.
 - Permite responder preguntas de OpenCode con opciones, si/no o texto libre.
 - Avisa con un badge en el dock cuando hay una solicitud pendiente.
 
-El monitor **no llama a ningun modelo** ni consume tokens/critditos por si
+El monitor **no llama a ningun modelo** ni consume tokens/creditos por si
 mismo. Solo lee el estado local de OpenCode y envia decisiones a sus endpoints
 de permisos/formularios.
 
@@ -36,7 +36,7 @@ expone un API pequeno con token.
 
 Ruta: `tools/ai-bridge/`.
 
-- Arranque manual con `run.bat`.
+- Arranque manual con `run.bat` en Windows o `./run.sh` en Linux.
 - Configuracion en `bridge.json` (ignorado por Git).
 - SSE de OpenCode con reconexion automatica.
 - Reconciliacion REST de sesiones, permisos y formularios.
@@ -54,17 +54,31 @@ Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
 - Quinta pestana del dock: **Clima · Cripto · Imagenes · Ajustes · IA**.
 - La pagina IA se construye al abrirla y se libera al salir, para no quitar
   memoria a los TLS de clima/cripto.
-- Chips de sesiones activas y boton **Lista** con modal.
-- Tarjeta de sesion/tarea actual.
-- Tarjeta de permiso pendiente con el comando/recurso visible.
-- Tarjeta de pregunta con opciones o teclado para texto libre.
+- Cabecera con **pill de estado** (Conectado / Sin conexion / Sin OpenCode),
+  boton **Lista** de sesiones y **Act.** para refrescar.
+- Chips de sesiones con punto de estado; el boton **Lista** abre una hoja con
+  todas las sesiones activas.
+- **Tarjeta de sesion**: titulo, agente/modelo, estado EN CURSO/EN REPOSO,
+  tiempo y tarea actual en una linea.
+- **Tarjeta de actividad**: ultimos 3 hitos filtrados (permisos, preguntas,
+  herramientas, comandos, ejecuciones), con color y antiguedad.
+- **Estados vacios/offline**: tarjeta con el motivo y la accion recomendada
+  (configurar Ajustes, arrancar el puente, abrir OpenCode...).
+- **Permisos y preguntas**: modal a pantalla completa que se abre al llegar una
+  solicitud. Muestra sesion, comando/recurso en una caja scrollable, nivel de
+  riesgo (BAJO/MEDIO/ALTO) y botones grandes **Permitir / Siempre / Denegar**.
+  **Siempre** pide una segunda confirmacion. **Luego** lo deja en la tarjeta de
+  aviso con boton **Revisar**.
+- **Preguntas**: opciones o si/no como botones; texto libre con teclado. Los
+  formularios de varios campos se responden en el PC.
 - Badge rojo en el dock y toast cuando llega una solicitud.
 - Polling:
   - Pestana IA abierta: cada 2 s.
   - Fuera de IA: cada 10 s solo `/pending` si el aviso esta activo.
-- La tarea de red corre en su propia tarea FreeRTOS; la UI no se bloquea.
-- La tecla del teclado del panel se reutiliza solo cuando hace falta y se
-  destruye al cerrar la respuesta.
+- El servicio de IA corre dentro de la tarea de clima para no reservar otra
+  pila interna; la UI no se bloquea.
+- El teclado de respuesta se crea solo cuando hace falta y se destruye al
+  cerrar la respuesta.
 
 ## Configuracion
 

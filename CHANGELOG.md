@@ -14,16 +14,21 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Puente Python `tools/ai-bridge/` que lee OpenCode por `opencode-cli` (SSE + REST) y expone `/health`, `/state`, `/pending`, `/permission` y `/form` con token.
 - Configuracion del puente (URL, token y avisos) en Ajustes web; el token se guarda en Preferences y no se devuelve en `/api/config`.
 - Endpoint `/api/ai/test` para probar la conexion con el puente.
+- UI/UX del monitor IA rediseñada con tarjetas Aurora, pill de estado, chips de sesion con punto, tarjeta de tarea, actividad filtrada y estados vacios/offline.
+- Modal de aprobacion a pantalla completa con el comando en caja scrollable, nivel de riesgo, **Permitir / Siempre / Denegar** y doble confirmacion de **Siempre**; preguntas con opciones, si/no o teclado.
+- Puente IA multiplataforma: `run.bat` en Windows, `run.sh` en Linux y deteccion de `opencode`/`opencode-cli` en rutas Windows/Linux.
 
 ### Changed
 
 - La pagina IA se construye solo al abrirla y se libera al salir; el servicio del puente corre dentro de la tarea de clima para no quitar el bloque interno que necesitan los TLS de clima/cripto.
+- La actividad del monitor muestra solo hitos (permisos, preguntas, herramientas, comandos y ejecuciones); los deltas de razonamiento/texto no llenan la lista.
 
 ### Fixed
 
 - La tecla con el icono de teclado no hacia nada: ahora oculta el teclado; se vuelve a mostrar al tocar la contrasena.
 - La tecla de confirmacion del teclado WiFi ahora inicia la conexion.
 - Si la conexion WiFi falla, tras 20 s se muestra un mensaje rojo y se conserva la contrasena para corregirla.
+- El monitor IA mostraba "Sin configurar" cuando el puente estaba caido aunque la URL y el token estuvieran puestos; ahora muestra "Sin conexion".
 
 ## [1.3.0] - 2026-12-08
 
