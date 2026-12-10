@@ -77,6 +77,20 @@ def lan_ip() -> str:
         sock.close()
 
 
+def newest_executable(paths: list[Path]) -> str | None:
+    existing = [path for path in paths if path.is_file()]
+    if os.name != "nt":
+        existing = [path for path in existing if os.access(path, os.X_OK)]
+    if not existing:
+        return None
+
+    def version_key(path: Path):
+        text = path.parent.name + " " + path.name
+        return tuple(int(part) for part in re.findall(r"\d+", text))
+
+    return str(sorted(existing, key=version_key)[-1])
+
+
 def find_opencode_cli(cfg: dict, base_dir: Path) -> str | None:
     configured = str(cfg.get("opencode_cli") or "").strip()
     if configured:
@@ -93,17 +107,44 @@ def find_opencode_cli(cfg: dict, base_dir: Path) -> str | None:
     if os.name == "nt":
         root = Path(os.environ.get("APPDATA", "")) / "ai.opencode.desktop" / "cli"
         if root.exists():
-            candidates = list(root.glob("*/opencode-cli.exe"))
-            if candidates:
-                def version_key(path: Path):
-                    return tuple(int(part) for part in re.findall(r"\d+", path.parent.name))
-
-                return str(sorted(candidates, key=version_key)[-1])
+            found = newest_executable(list(root.glob("*/opencode-cli.exe")))
+            if found:
+                return found
     else:
-        for rel in ("~/.opencode/bin/opencode-cli", "~/.local/bin/opencode-cli", "~/.opencode/bin/opencode"):
-            path = Path(rel).expanduser()
-            if path.exists():
-                return str(path)
+        home = Path.home()
+        candidates: list[Path] = []
+        for rel in (
+            "~/.opencode/bin/opencode-cli",
+            "~/.opencode/bin/opencode",
+            "~/.local/bin/opencode-cli",
+            "~/.local/bin/opencode",
+            "~/.local/share/opencode/bin/opencode",
+            "~/.cache/opencode/bin/opencode-cli",
+            "~/.cache/opencode/bin/opencode",
+        ):
+            candidates.append(Path(rel).expanduser())
+        for root in (
+            home / ".config" / "ai.opencode.desktop" / "cli",
+            home / ".local" / "share" / "ai.opencode.desktop" / "cli",
+            home / ".cache" / "ai.opencode.desktop" / "cli",
+        ):
+            if root.exists():
+                candidates.extend(root.glob("*/opencode-cli"))
+                candidates.extend(root.glob("*/opencode"))
+                candidates.extend(root.glob("opencode-cli"))
+                candidates.extend(root.glob("opencode"))
+        for system_path in (
+            "/usr/local/bin/opencode-cli",
+            "/usr/bin/opencode-cli",
+            "/usr/local/bin/opencode",
+            "/usr/bin/opencode",
+            "/opt/opencode/opencode",
+            "/snap/bin/opencode",
+        ):
+            candidates.append(Path(system_path))
+        found = newest_executable(candidates)
+        if found:
+            return found
 
     return None
 
