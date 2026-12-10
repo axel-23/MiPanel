@@ -15,6 +15,7 @@
 #include "net_weather.h"
 #include "net_crypto.h"
 #include "images.h"
+#include "ai_monitor.h"
 #include "ui.h"
 #include "webui.h"
 #include "screenshot.h"
@@ -303,6 +304,7 @@ void setup() {
   }
 
   configBegin();
+  aiMonitorBegin();
   imagesBegin();
 
   displayBegin();

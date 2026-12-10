@@ -10,6 +10,7 @@
 #include "net_weather.h"
 #include "net_crypto.h"
 #include "images.h"
+#include "ai_monitor.h"
 #include "util.h"
 #include "display.h"
 
@@ -64,9 +65,9 @@ static lv_obj_t* pageWeather = nullptr;
 static lv_obj_t* pageCrypto = nullptr;
 static lv_obj_t* pageImages = nullptr;
 static lv_obj_t* pageSettings = nullptr;
-static lv_obj_t* dockBtn[4] = {nullptr};
-static lv_obj_t* dockIcon[4] = {nullptr};
-static lv_obj_t* dockText[4] = {nullptr};
+static lv_obj_t* dockBtn[5] = {nullptr};
+static lv_obj_t* dockIcon[5] = {nullptr};
+static lv_obj_t* dockText[5] = {nullptr};
 static lv_obj_t* settingsWifi = nullptr;
 static lv_obj_t* settingsIp = nullptr;
 static lv_obj_t* settingsVersion = nullptr;
@@ -159,6 +160,47 @@ enum WifiUiState { WIFI_UI_IDLE, WIFI_UI_CONNECTING, WIFI_UI_SUCCESS, WIFI_UI_ER
 static WifiUiState s_wifiUiState = WIFI_UI_IDLE;
 static uint32_t    s_wifiConnectAt = 0;
 static String      s_wifiPendingSsid;
+
+/* ---------------- AI monitor ---------------- */
+static lv_obj_t* pageAi = nullptr;
+static lv_obj_t* aiScroll = nullptr;
+static lv_obj_t* aiStatus = nullptr;
+static lv_obj_t* aiSessions = nullptr;
+static lv_obj_t* aiChip[AI_MAX_SESSIONS] = {nullptr};
+static lv_obj_t* aiChipLabel[AI_MAX_SESSIONS] = {nullptr};
+static lv_obj_t* aiListBtn = nullptr;
+static lv_obj_t* aiSessionTitle = nullptr;
+static lv_obj_t* aiSessionMeta = nullptr;
+static lv_obj_t* aiTask = nullptr;
+static lv_obj_t* aiPendingTitle = nullptr;
+static lv_obj_t* aiPendingText = nullptr;
+static lv_obj_t* aiLastEvent = nullptr;
+static lv_obj_t* aiPermitBtn = nullptr;
+static lv_obj_t* aiAlwaysBtn = nullptr;
+static lv_obj_t* aiDenyBtn = nullptr;
+static lv_obj_t* aiOptionBox = nullptr;
+static lv_obj_t* aiOptionBtn[AI_MAX_OPTIONS] = {nullptr};
+static lv_obj_t* aiOptionLabel[AI_MAX_OPTIONS] = {nullptr};
+static lv_obj_t* aiOtherBtn = nullptr;
+static lv_obj_t* aiModal = nullptr;
+static lv_obj_t* aiModalList = nullptr;
+static lv_obj_t* aiModalBtn[AI_MAX_SESSIONS] = {nullptr};
+static lv_obj_t* aiModalLabel[AI_MAX_SESSIONS] = {nullptr};
+static lv_obj_t* aiKbModal = nullptr;
+static lv_obj_t* aiKbTitle = nullptr;
+static lv_obj_t* aiKbText = nullptr;
+static lv_obj_t* aiKb = nullptr;
+static lv_obj_t* aiBadge = nullptr;
+static AiState    s_ai;
+static uint32_t   s_aiVersion = 0;
+static bool       s_aiBuilt = false;
+static String     s_aiSelectedId;
+static String     s_aiAnswerKey;
+static String     s_aiActionId;
+static uint16_t   s_aiPendingSeen = 0;
+static uint32_t   s_aiActionAt = 0;
+static bool       s_aiBusy = false;
+static bool       s_aiKbRemove = false;
 
 static lv_obj_t* toast = nullptr;
 static uint32_t  toastUntil = 0;
@@ -916,13 +958,566 @@ static void buildSettingsPage(lv_obj_t* page) {
   lv_obj_add_event_cb(settingsBrightness, cbBrightness, LV_EVENT_RELEASED, nullptr);
 }
 
+/* ---------------- AI monitor page ---------------- */
+
+static void cbAiRefresh(lv_event_t*);
+static void cbAiSession(lv_event_t*);
+static void cbAiList(lv_event_t*);
+static void cbAiPermit(lv_event_t*);
+static void cbAiOption(lv_event_t*);
+static void cbAiOther(lv_event_t*);
+static void cbAiModalClose(lv_event_t*);
+static void cbAiKbSend(lv_event_t*);
+static void cbAiKbCancel(lv_event_t*);
+static void updateAiPage();
+
+static String aiClip(const String& text, size_t limit) {
+  if (text.length() <= limit) return text;
+  if (limit < 3) return text.substring(0, limit);
+  return text.substring(0, limit - 2) + "..";
+}
+
+static void aiPaintButton(lv_obj_t* btn, uint32_t bg, uint32_t fg) {
+  if (!btn) return;
+  lv_obj_set_style_bg_color(btn, lv_color_hex(bg), 0);
+  lv_obj_set_style_border_color(btn, lv_color_hex(bg), 0);
+  lv_obj_t* label = lv_obj_get_child(btn, 0);
+  if (label) lv_obj_set_style_text_color(label, lv_color_hex(fg), 0);
+}
+
+static void aiEnableButton(lv_obj_t* btn, bool enabled) {
+  if (!btn) return;
+  if (enabled) lv_obj_clear_state(btn, LV_STATE_DISABLED);
+  else lv_obj_add_state(btn, LV_STATE_DISABLED);
+}
+
+static void aiSetLabel(lv_obj_t* label, const String& text, uint32_t color) {
+  if (!label) return;
+  lv_label_set_text(label, text.c_str());
+  lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
+}
+
+static int aiSelectedIndex() {
+  for (int i = 0; i < s_ai.sessionCount; i++) {
+    if (s_ai.sessions[i].id == s_aiSelectedId) return i;
+  }
+  return -1;
+}
+
+static void aiShowSessionList() {
+  if (!aiModal || !aiModalList) return;
+  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
+    if (!aiModalBtn[i]) continue;
+    if (i < s_ai.sessionCount) {
+      lv_label_set_text(aiModalLabel[i], s_ai.sessions[i].title.c_str());
+      lv_obj_clear_flag(aiModalBtn[i], LV_OBJ_FLAG_HIDDEN);
+    } else {
+      lv_obj_add_flag(aiModalBtn[i], LV_OBJ_FLAG_HIDDEN);
+    }
+  }
+  lv_obj_clear_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(aiModal);
+}
+
+static void aiEnsureKeyboard() {
+  if (aiKb || !aiKbModal) return;
+  aiKb = lv_keyboard_create(aiKbModal);
+  lv_obj_set_size(aiKb, 480, 180);
+  lv_obj_set_pos(aiKb, 0, 190);
+  lv_keyboard_set_textarea(aiKb, aiKbText);
+  lv_obj_set_style_bg_color(aiKb, lv_color_hex(C_PANEL), 0);
+  lv_obj_set_style_bg_opa(aiKb, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(aiKb, 0, 0);
+  lv_obj_set_style_pad_all(aiKb, 4, 0);
+  lv_obj_set_style_bg_color(aiKb, lv_color_hex(C_PANEL2), LV_PART_ITEMS);
+  lv_obj_set_style_text_color(aiKb, lv_color_hex(C_TEXT), LV_PART_ITEMS);
+  lv_obj_set_style_border_color(aiKb, lv_color_hex(C_LINE), LV_PART_ITEMS);
+  lv_obj_set_style_border_width(aiKb, 1, LV_PART_ITEMS);
+  lv_obj_set_style_radius(aiKb, 6, LV_PART_ITEMS);
+  lv_obj_add_event_cb(aiKb, cbAiKbSend, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(aiKb, cbAiKbCancel, LV_EVENT_CANCEL, nullptr);
+}
+
+static void aiShowKeyboard(const AiFormField& field) {
+  if (!aiKbModal || !aiKbText) return;
+  aiEnsureKeyboard();
+  s_aiAnswerKey = field.key;
+  String title = field.title;
+  if (field.description.length()) title += String("\n") + field.description;
+  aiSetLabel(aiKbTitle, title, C_TEXT);
+  lv_textarea_set_text(aiKbText, "");
+  lv_keyboard_set_textarea(aiKb, aiKbText);
+  s_aiKbRemove = false;
+  lv_obj_clear_flag(aiKbModal, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(aiKbModal);
+}
+
+static void cbAiRefresh(lv_event_t*) {
+  aiMonitorForceRefresh();
+  uiToast("Actualizando IA...");
+}
+
+static void cbAiSession(lv_event_t* e) {
+  int idx = (int)(intptr_t)lv_event_get_user_data(e);
+  if (idx < 0 || idx >= s_ai.sessionCount) return;
+  s_aiSelectedId = s_ai.sessions[idx].id;
+  updateAiPage();
+  if (aiModal) lv_obj_add_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void cbAiList(lv_event_t*) {
+  aiShowSessionList();
+}
+
+static void cbAiPermit(lv_event_t* e) {
+  const char* decision = (const char*)lv_event_get_user_data(e);
+  if (s_ai.pendingKind != 1 || !decision || s_ai.permission.id.length() == 0) return;
+  if (aiMonitorReplyPermission(s_ai.permission.id, decision)) {
+    s_aiBusy = true;
+    s_aiActionAt = millis();
+    s_aiActionId = s_ai.permission.id;
+    updateAiPage();
+  } else {
+    uiToast("No se pudo enviar la respuesta");
+  }
+}
+
+static void cbAiOption(lv_event_t* e) {
+  int idx = (int)(intptr_t)lv_event_get_user_data(e);
+  if (s_ai.pendingKind != 2 || s_ai.form.fieldCount != 1) return;
+  AiFormField& field = s_ai.form.fields[0];
+  DynamicJsonDocument doc(256);
+  if (field.type == "boolean") {
+    doc[field.key] = (idx == 0);
+  } else {
+    if (idx < 0 || idx >= field.optionCount) return;
+    doc[field.key] = field.options[idx].value;
+  }
+  String answer;
+  serializeJson(doc, answer);
+  if (aiMonitorReplyForm(s_ai.form.id, answer)) {
+    s_aiBusy = true;
+    s_aiActionAt = millis();
+    s_aiActionId = s_ai.form.id;
+    updateAiPage();
+  } else {
+    uiToast("No se pudo enviar la respuesta");
+  }
+}
+
+static void cbAiOther(lv_event_t*) {
+  if (s_ai.pendingKind != 2 || s_ai.form.fieldCount != 1) return;
+  aiShowKeyboard(s_ai.form.fields[0]);
+}
+
+static void cbAiModalClose(lv_event_t*) {
+  if (aiModal) lv_obj_add_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void cbAiKbSend(lv_event_t*) {
+  if (s_ai.pendingKind != 2 || s_ai.form.fieldCount != 1) {
+    if (aiKbModal) lv_obj_add_flag(aiKbModal, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  AiFormField& field = s_ai.form.fields[0];
+  String text = aiKbText ? String(lv_textarea_get_text(aiKbText)) : String();
+  DynamicJsonDocument doc(256);
+  if (field.type == "number") doc[field.key] = text.toFloat();
+  else if (field.type == "integer") doc[field.key] = text.toInt();
+  else if (field.type == "boolean") doc[field.key] = (text == "true" || text == "1" || text == "si");
+  else doc[field.key] = text;
+  String answer;
+  serializeJson(doc, answer);
+  if (aiMonitorReplyForm(s_ai.form.id, answer)) {
+    s_aiBusy = true;
+    s_aiActionAt = millis();
+    s_aiActionId = s_ai.form.id;
+  } else {
+    uiToast("No se pudo enviar la respuesta");
+  }
+  if (aiKbModal) lv_obj_add_flag(aiKbModal, LV_OBJ_FLAG_HIDDEN);
+  s_aiKbRemove = true;
+  updateAiPage();
+}
+
+static void cbAiKbCancel(lv_event_t*) {
+  if (aiKbModal) lv_obj_add_flag(aiKbModal, LV_OBJ_FLAG_HIDDEN);
+  s_aiKbRemove = true;
+}
+
+static void buildAiTab(lv_obj_t* page) {
+  mkLabel(page, "Monitor IA", &lv_font_montserrat_20, C_TEXT, 16, 4, 220, 28);
+  aiStatus = mkLabel(page, "Sin configurar", &lv_font_montserrat_12, C_RED, 236, 8, 90, 18, LV_TEXT_ALIGN_RIGHT);
+  aiListBtn = mkButton(page, "Lista", 330, 2, 70, 28, cbAiList, nullptr);
+  mkButton(page, "Act.", 404, 2, 60, 28, cbAiRefresh, nullptr);
+
+  aiSessions = lv_obj_create(page);
+  lv_obj_set_pos(aiSessions, 16, 38);
+  lv_obj_set_size(aiSessions, 448, 32);
+  lv_obj_set_style_bg_opa(aiSessions, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(aiSessions, 0, 0);
+  lv_obj_set_style_pad_all(aiSessions, 0, 0);
+  lv_obj_set_style_pad_column(aiSessions, 6, 0);
+  lv_obj_set_flex_flow(aiSessions, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(aiSessions, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_scroll_dir(aiSessions, LV_DIR_HOR);
+  lv_obj_set_scrollbar_mode(aiSessions, LV_SCROLLBAR_MODE_OFF);
+
+  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
+    lv_obj_t* chip = lv_btn_create(aiSessions);
+    aiChip[i] = chip;
+    lv_obj_set_size(chip, 140, 28);
+    lv_obj_set_style_radius(chip, 9, 0);
+    lv_obj_set_style_bg_color(chip, lv_color_hex(C_PANEL2), 0);
+    lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(chip, 1, 0);
+    lv_obj_set_style_border_color(chip, lv_color_hex(C_LINE), 0);
+    lv_obj_set_style_shadow_width(chip, 0, 0);
+    lv_obj_set_style_pad_all(chip, 0, 0);
+    lv_obj_t* label = lv_label_create(chip);
+    aiChipLabel[i] = label;
+    lv_label_set_text(label, "");
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(label, 128);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(C_TEXT), 0);
+    lv_obj_center(label);
+    lv_obj_add_event_cb(chip, cbAiSession, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    lv_obj_add_flag(chip, LV_OBJ_FLAG_HIDDEN);
+  }
+
+  aiSessionTitle = mkLabel(page, "Sin sesiones activas", &lv_font_montserrat_16, C_TEXT, 16, 76, 448, 22);
+  lv_label_set_long_mode(aiSessionTitle, LV_LABEL_LONG_DOT);
+  aiSessionMeta = mkLabel(page, "", &lv_font_montserrat_12, C_MUTED, 16, 98, 448, 18);
+  lv_label_set_long_mode(aiSessionMeta, LV_LABEL_LONG_DOT);
+  aiTask = mkLabel(page, "", &lv_font_montserrat_14, C_MUTED, 16, 118, 448, 36);
+
+  aiPendingTitle = mkLabel(page, "Sin solicitudes pendientes", &lv_font_montserrat_16, C_TEXT, 16, 158, 448, 22);
+  lv_label_set_long_mode(aiPendingTitle, LV_LABEL_LONG_DOT);
+  aiPendingText = mkLabel(page, "", &lv_font_montserrat_14, C_MUTED, 16, 182, 448, 86);
+  aiLastEvent = mkLabel(page, "", &lv_font_montserrat_12, C_MUTED, 16, 316, 448, 14);
+  lv_label_set_long_mode(aiLastEvent, LV_LABEL_LONG_DOT);
+
+  aiOptionBox = lv_obj_create(page);
+  lv_obj_set_pos(aiOptionBox, 16, 230);
+  lv_obj_set_size(aiOptionBox, 448, 80);
+  lv_obj_set_style_bg_opa(aiOptionBox, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(aiOptionBox, 0, 0);
+  lv_obj_set_style_pad_all(aiOptionBox, 0, 0);
+  lv_obj_set_style_pad_row(aiOptionBox, 4, 0);
+  lv_obj_set_flex_flow(aiOptionBox, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(aiOptionBox, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_scroll_dir(aiOptionBox, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(aiOptionBox, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_add_flag(aiOptionBox, LV_OBJ_FLAG_HIDDEN);
+
+  for (int i = 0; i < AI_MAX_OPTIONS; i++) {
+    lv_obj_t* btn = lv_btn_create(aiOptionBox);
+    aiOptionBtn[i] = btn;
+    lv_obj_set_width(btn, 436);
+    lv_obj_set_height(btn, 30);
+    lv_obj_set_style_radius(btn, 8, 0);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(C_PANEL2), 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_border_color(btn, lv_color_hex(C_LINE), 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_pad_all(btn, 0, 0);
+    lv_obj_t* label = lv_label_create(btn);
+    aiOptionLabel[i] = label;
+    lv_label_set_text(label, "");
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(label, 420);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(C_TEXT), 0);
+    lv_obj_center(label);
+    lv_obj_add_event_cb(btn, cbAiOption, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
+  }
+
+  aiPermitBtn = mkButton(page, "Permitir", 16, 334, 140, 40, cbAiPermit, (void*)"once");
+  aiPaintButton(aiPermitBtn, C_GREEN, 0x06222A);
+  aiAlwaysBtn = mkButton(page, "Siempre", 170, 334, 140, 40, cbAiPermit, (void*)"always");
+  aiPaintButton(aiAlwaysBtn, C_ACCENT, 0x06222A);
+  aiDenyBtn = mkButton(page, "Denegar", 324, 334, 140, 40, cbAiPermit, (void*)"reject");
+  aiPaintButton(aiDenyBtn, C_RED, 0xFFFFFF);
+  aiOtherBtn = mkButton(page, "Responder", 16, 334, 300, 40, cbAiOther, nullptr);
+  aiPaintButton(aiOtherBtn, C_ACCENT, 0x06222A);
+  lv_obj_add_flag(aiOtherBtn, LV_OBJ_FLAG_HIDDEN);
+
+  // Session list modal.
+  aiModal = lv_obj_create(page);
+  lv_obj_set_pos(aiModal, 0, 0);
+  lv_obj_set_size(aiModal, 480, 380);
+  lv_obj_set_style_bg_color(aiModal, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(aiModal, LV_OPA_70, 0);
+  lv_obj_set_style_border_width(aiModal, 0, 0);
+  lv_obj_set_style_pad_all(aiModal, 0, 0);
+  lv_obj_clear_flag(aiModal, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
+  mkPanel(aiModal, 24, 40, 432, 300, C_PANEL, 14);
+  mkLabel(aiModal, "Sesiones activas", &lv_font_montserrat_16, C_TEXT, 40, 52, 320, 24);
+  mkButton(aiModal, "Cerrar", 376, 52, 64, 28, cbAiModalClose, nullptr);
+  aiModalList = lv_obj_create(aiModal);
+  lv_obj_set_pos(aiModalList, 40, 92);
+  lv_obj_set_size(aiModalList, 400, 220);
+  lv_obj_set_style_bg_opa(aiModalList, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(aiModalList, 0, 0);
+  lv_obj_set_style_pad_all(aiModalList, 0, 0);
+  lv_obj_set_style_pad_row(aiModalList, 6, 0);
+  lv_obj_set_flex_flow(aiModalList, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(aiModalList, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_scroll_dir(aiModalList, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(aiModalList, LV_SCROLLBAR_MODE_AUTO);
+  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
+    lv_obj_t* btn = lv_btn_create(aiModalList);
+    aiModalBtn[i] = btn;
+    lv_obj_set_width(btn, 390);
+    lv_obj_set_height(btn, 34);
+    lv_obj_set_style_radius(btn, 8, 0);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(C_PANEL2), 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_border_color(btn, lv_color_hex(C_LINE), 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_pad_all(btn, 0, 0);
+    lv_obj_t* label = lv_label_create(btn);
+    aiModalLabel[i] = label;
+    lv_label_set_text(label, "");
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(label, 374);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(C_TEXT), 0);
+    lv_obj_center(label);
+    lv_obj_add_event_cb(btn, cbAiSession, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
+  }
+
+  // Free-text answer modal with keyboard.
+  aiKbModal = lv_obj_create(page);
+  lv_obj_set_pos(aiKbModal, 0, 0);
+  lv_obj_set_size(aiKbModal, 480, 380);
+  lv_obj_set_style_bg_color(aiKbModal, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(aiKbModal, LV_OPA_70, 0);
+  lv_obj_set_style_border_width(aiKbModal, 0, 0);
+  lv_obj_set_style_pad_all(aiKbModal, 0, 0);
+  lv_obj_clear_flag(aiKbModal, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(aiKbModal, LV_OBJ_FLAG_HIDDEN);
+  mkPanel(aiKbModal, 8, 8, 464, 364, C_PANEL, 14);
+  aiKbTitle = mkLabel(aiKbModal, "", &lv_font_montserrat_14, C_TEXT, 24, 28, 432, 44);
+  aiKbText = lv_textarea_create(aiKbModal);
+  lv_obj_set_pos(aiKbText, 24, 80);
+  lv_obj_set_size(aiKbText, 432, 42);
+  lv_textarea_set_one_line(aiKbText, true);
+  lv_textarea_set_placeholder_text(aiKbText, "Respuesta");
+  lv_obj_set_style_bg_color(aiKbText, lv_color_hex(C_PANEL2), 0);
+  lv_obj_set_style_text_color(aiKbText, lv_color_hex(C_TEXT), 0);
+  lv_obj_set_style_border_color(aiKbText, lv_color_hex(C_LINE), 0);
+  lv_obj_set_style_border_width(aiKbText, 1, 0);
+  lv_obj_set_style_radius(aiKbText, 8, 0);
+  lv_obj_set_style_text_font(aiKbText, &lv_font_montserrat_16, 0);
+  mkButton(aiKbModal, "Enviar", 24, 134, 200, 40, cbAiKbSend, nullptr, true);
+  mkButton(aiKbModal, "Cancelar", 256, 134, 200, 40, cbAiKbCancel, nullptr);
+
+  updateAiPage();
+}
+
+static void updateAiPage() {
+  if (!aiStatus || !aiSessionTitle) return;
+
+  if (!s_ai.configured) aiSetLabel(aiStatus, "Sin configurar", C_RED);
+  else if (!s_ai.online) aiSetLabel(aiStatus, "Sin conexion", C_RED);
+  else if (!s_ai.opencode) aiSetLabel(aiStatus, "Sin OpenCode", C_YELLOW);
+  else aiSetLabel(aiStatus, "Conectado", C_GREEN);
+
+  int selected = aiSelectedIndex();
+  if (selected < 0 && s_ai.sessionCount > 0) {
+    selected = 0;
+    s_aiSelectedId = s_ai.sessions[0].id;
+  }
+  if (selected < 0) s_aiSelectedId = "";
+
+  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
+    if (!aiChip[i]) continue;
+    if (i < s_ai.sessionCount) {
+      lv_label_set_text(aiChipLabel[i], aiClip(s_ai.sessions[i].title, 22).c_str());
+      lv_obj_clear_flag(aiChip[i], LV_OBJ_FLAG_HIDDEN);
+      bool on = (i == selected);
+      lv_obj_set_style_bg_color(aiChip[i], lv_color_hex(on ? C_ACCENT : C_PANEL2), 0);
+      lv_obj_set_style_border_color(aiChip[i], lv_color_hex(on ? C_ACCENT : C_LINE), 0);
+      if (aiChipLabel[i]) lv_obj_set_style_text_color(aiChipLabel[i], lv_color_hex(on ? 0x06222A : C_TEXT), 0);
+    } else {
+      lv_obj_add_flag(aiChip[i], LV_OBJ_FLAG_HIDDEN);
+    }
+  }
+
+  if (selected >= 0) {
+    AiSessionInfo& info = s_ai.sessions[selected];
+    aiSetLabel(aiSessionTitle, info.title, C_TEXT);
+    String meta = info.agent.length() ? info.agent : "-";
+    meta += "  ";
+    meta += info.model.length() ? info.model : "-";
+    meta += "  ";
+    meta += info.status;
+    if (info.taskAge) {
+      meta += "  ";
+      meta += String(info.taskAge);
+      meta += "s";
+    }
+    aiSetLabel(aiSessionMeta, meta, C_MUTED);
+    aiSetLabel(aiTask, info.task.length() ? info.task : "Sin tarea reciente", info.task.length() ? C_TEXT : C_MUTED);
+  } else {
+    aiSetLabel(aiSessionTitle, "Sin sesiones activas", C_TEXT);
+    aiSetLabel(aiSessionMeta, s_ai.error.length() ? s_ai.error : "Abre una sesion en OpenCode", C_MUTED);
+    aiSetLabel(aiTask, "", C_MUTED);
+  }
+
+  if (aiPermitBtn) lv_obj_add_flag(aiPermitBtn, LV_OBJ_FLAG_HIDDEN);
+  if (aiAlwaysBtn) lv_obj_add_flag(aiAlwaysBtn, LV_OBJ_FLAG_HIDDEN);
+  if (aiDenyBtn) lv_obj_add_flag(aiDenyBtn, LV_OBJ_FLAG_HIDDEN);
+  if (aiOtherBtn) lv_obj_add_flag(aiOtherBtn, LV_OBJ_FLAG_HIDDEN);
+  if (aiOptionBox) lv_obj_add_flag(aiOptionBox, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_height(aiPendingText, 86);
+
+  if (s_ai.pendingKind == 1) {
+    AiPendingPermission& p = s_ai.permission;
+    String title = String("Permiso: ") + p.action;
+    if (s_ai.pendingCount > 1) title += String(" (1/") + String(s_ai.pendingCount) + ")";
+    aiSetLabel(aiPendingTitle, title, C_TEXT);
+    String text = p.sessionTitle.length() ? p.sessionTitle : String("Sesion");
+    for (int i = 0; i < p.resourceCount; i++) {
+      text += "\n";
+      text += p.resources[i];
+    }
+    if (p.message.length()) {
+      text += "\n";
+      text += p.message;
+    }
+    aiSetLabel(aiPendingText, text, C_TEXT);
+    if (aiPermitBtn) lv_obj_clear_flag(aiPermitBtn, LV_OBJ_FLAG_HIDDEN);
+    if (aiAlwaysBtn && p.canAlways) lv_obj_clear_flag(aiAlwaysBtn, LV_OBJ_FLAG_HIDDEN);
+    if (aiDenyBtn) lv_obj_clear_flag(aiDenyBtn, LV_OBJ_FLAG_HIDDEN);
+  } else if (s_ai.pendingKind == 2) {
+    AiPendingForm& f = s_ai.form;
+    aiSetLabel(aiPendingTitle, f.title.length() ? f.title : "Pregunta", C_TEXT);
+    if (f.fieldCount != 1) {
+      String text = String(f.fieldCount) + " campos. Responde este formulario en el PC.";
+      aiSetLabel(aiPendingText, text, C_MUTED);
+    } else {
+      AiFormField& field = f.fields[0];
+      String text = field.title;
+      if (field.description.length()) text += String("\n") + field.description;
+      if (f.sessionTitle.length()) text += String("\n") + f.sessionTitle;
+      aiSetLabel(aiPendingText, text, C_TEXT);
+
+      int options = field.optionCount;
+      if (field.type == "boolean") options = 2;
+      if (options > 0) {
+        lv_obj_set_height(aiPendingText, 46);
+        if (aiOptionBox) lv_obj_clear_flag(aiOptionBox, LV_OBJ_FLAG_HIDDEN);
+        for (int i = 0; i < AI_MAX_OPTIONS; i++) {
+          if (!aiOptionBtn[i]) continue;
+          if (i < options) {
+            String label;
+            if (field.type == "boolean") label = (i == 0) ? "Si" : "No";
+            else label = field.options[i].label;
+            lv_label_set_text(aiOptionLabel[i], label.c_str());
+            lv_obj_clear_flag(aiOptionBtn[i], LV_OBJ_FLAG_HIDDEN);
+          } else {
+            lv_obj_add_flag(aiOptionBtn[i], LV_OBJ_FLAG_HIDDEN);
+          }
+        }
+      } else {
+        if (aiOptionBox) lv_obj_add_flag(aiOptionBox, LV_OBJ_FLAG_HIDDEN);
+      }
+      if (aiOtherBtn && (options == 0 || field.custom)) {
+        lv_obj_clear_flag(aiOtherBtn, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(lv_obj_get_child(aiOtherBtn, 0), options ? "Otra respuesta" : "Responder");
+      }
+    }
+  } else {
+    aiSetLabel(aiPendingTitle, "Sin solicitudes pendientes", C_TEXT);
+    String text;
+    if (!s_ai.configured) text = "Configura el puente en Ajustes web.";
+    else if (!s_ai.online) text = s_ai.error.length() ? s_ai.error : "Sin conexion al puente.";
+    else text = "El agente no espera ninguna accion.";
+    aiSetLabel(aiPendingText, text, C_MUTED);
+  }
+
+  String last = s_ai.lastEvent;
+  if (s_ai.error.length() && s_ai.online) last = s_ai.error;
+  if (!s_ai.configured) last = "Configura URL y token en Ajustes.";
+  else if (!s_ai.online && s_ai.error.length()) last = s_ai.error;
+  aiSetLabel(aiLastEvent, last, s_ai.error.length() ? C_RED : C_MUTED);
+
+  if (s_aiBusy && s_ai.pendingKind) {
+    if (s_ai.pendingKind == 1 && s_ai.permission.id == s_aiActionId) {
+      // keep busy until the next state or timeout
+    } else if (s_ai.pendingKind == 2 && s_ai.form.id == s_aiActionId) {
+      // keep busy
+    } else {
+      s_aiBusy = false;
+    }
+  } else {
+    s_aiBusy = false;
+  }
+  bool busy = s_aiBusy && (millis() - s_aiActionAt < 3000);
+  aiEnableButton(aiPermitBtn, !busy);
+  aiEnableButton(aiAlwaysBtn, !busy);
+  aiEnableButton(aiDenyBtn, !busy);
+  aiEnableButton(aiOtherBtn, !busy);
+  for (int i = 0; i < AI_MAX_OPTIONS; i++) aiEnableButton(aiOptionBtn[i], !busy);
+}
+
+static void uiSetAiBadge(bool on) {
+  if (!aiBadge) return;
+  if (on) lv_obj_clear_flag(aiBadge, LV_OBJ_FLAG_HIDDEN);
+  else lv_obj_add_flag(aiBadge, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void aiResetObjects() {
+  for (int i = 0; i < AI_MAX_SESSIONS; i++) {
+    aiChip[i] = nullptr;
+    aiChipLabel[i] = nullptr;
+    aiModalBtn[i] = nullptr;
+    aiModalLabel[i] = nullptr;
+  }
+  for (int i = 0; i < AI_MAX_OPTIONS; i++) {
+    aiOptionBtn[i] = nullptr;
+    aiOptionLabel[i] = nullptr;
+  }
+  aiStatus = nullptr;
+  aiSessions = nullptr;
+  aiListBtn = nullptr;
+  aiSessionTitle = nullptr;
+  aiSessionMeta = nullptr;
+  aiTask = nullptr;
+  aiPendingTitle = nullptr;
+  aiPendingText = nullptr;
+  aiLastEvent = nullptr;
+  aiPermitBtn = nullptr;
+  aiAlwaysBtn = nullptr;
+  aiDenyBtn = nullptr;
+  aiOtherBtn = nullptr;
+  aiOptionBox = nullptr;
+  aiModal = nullptr;
+  aiModalList = nullptr;
+  aiKbModal = nullptr;
+  aiKbTitle = nullptr;
+  aiKbText = nullptr;
+  aiKb = nullptr;
+  s_aiKbRemove = false;
+  s_aiBusy = false;
+  s_aiBuilt = false;
+}
+
 /* ---------------- bottom dock ---------------- */
 static void cbDock(lv_event_t* e) {
   uiShowTab((int)(intptr_t)lv_event_get_user_data(e));
 }
 
 static void dockSetActive(int n) {
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     if (!dockBtn[i]) continue;
     bool on = (i == n);
     lv_obj_set_style_bg_opa(dockBtn[i], on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
@@ -936,13 +1531,13 @@ static void dockSetActive(int n) {
 static void buildDock() {
   lv_obj_t* dock = mkPanel(scrMain, 12, 420, 456, 52, C_PANEL, 16);
   lv_obj_set_style_bg_opa(dock, LV_OPA_90, 0);
-  const char* icons[4] = {LV_SYMBOL_TINT, "$", LV_SYMBOL_IMAGE, LV_SYMBOL_SETTINGS};
-  const char* labels[4] = {"Clima", "Cripto", "Imagenes", "Ajustes"};
-  for (int i = 0; i < 4; i++) {
+  const char* icons[5] = {LV_SYMBOL_TINT, "$", LV_SYMBOL_IMAGE, LV_SYMBOL_SETTINGS, LV_SYMBOL_LIST};
+  const char* labels[5] = {"Clima", "Cripto", "Imagenes", "Ajustes", "IA"};
+  for (int i = 0; i < 5; i++) {
     lv_obj_t* b = lv_btn_create(dock);
     dockBtn[i] = b;
-    lv_obj_set_pos(b, 4 + i * 112, 4);
-    lv_obj_set_size(b, 108, 44);
+    lv_obj_set_pos(b, 4 + i * 90, 4);
+    lv_obj_set_size(b, 86, 44);
     lv_obj_set_style_radius(b, 12, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(b, 0, 0);
@@ -957,6 +1552,18 @@ static void buildDock() {
     lv_obj_set_style_text_font(dockText[i], &lv_font_montserrat_12, 0);
     lv_obj_align(dockText[i], LV_ALIGN_BOTTOM_MID, 0, -3);
     lv_obj_add_event_cb(b, cbDock, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    if (i == 4) {
+      aiBadge = lv_obj_create(b);
+      lv_obj_set_size(aiBadge, 8, 8);
+      lv_obj_set_pos(aiBadge, 74, 3);
+      lv_obj_set_style_bg_color(aiBadge, lv_color_hex(C_RED), 0);
+      lv_obj_set_style_bg_opa(aiBadge, LV_OPA_COVER, 0);
+      lv_obj_set_style_border_width(aiBadge, 0, 0);
+      lv_obj_set_style_radius(aiBadge, 99, 0);
+      lv_obj_clear_flag(aiBadge, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_clear_flag(aiBadge, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_flag(aiBadge, LV_OBJ_FLAG_HIDDEN);
+    }
   }
   dockSetActive(0);
 }
@@ -1041,8 +1648,9 @@ static void buildMainScreen() {
   pageCrypto = lv_obj_create(content);
   pageImages = lv_obj_create(content);
   pageSettings = lv_obj_create(content);
-  lv_obj_t* pages[4] = {pageWeather, pageCrypto, pageImages, pageSettings};
-  for (int i = 0; i < 4; i++) {
+  pageAi = lv_obj_create(content);
+  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageSettings, pageAi};
+  for (int i = 0; i < 5; i++) {
     lv_obj_set_pos(pages[i], 0, 0);
     lv_obj_set_size(pages[i], 480, 380);
     lv_obj_set_style_bg_opa(pages[i], LV_OPA_TRANSP, 0);
@@ -1058,6 +1666,7 @@ static void buildMainScreen() {
   lv_obj_add_flag(pageCrypto, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(pageImages, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(pageSettings, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(pageAi, LV_OBJ_FLAG_HIDDEN);
   buildDock();
 }
 
@@ -1719,11 +2328,12 @@ static void showPage(int n, bool fromRotation) {
   imagesClose();
   lv_scr_load(scrMain);
   if (n < 0) n = 0;
-  if (n > 3) n = 3;
+  if (n > 4) n = 4;
   if (n != 1) s_detailIndex = -1;
   s_curTab = n;
-  lv_obj_t* pages[4] = {pageWeather, pageCrypto, pageImages, pageSettings};
-  for (int i = 0; i < 4; i++) {
+  aiMonitorSetActive(n == 4);
+  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageSettings, pageAi};
+  for (int i = 0; i < 5; i++) {
     if (!pages[i]) continue;
     if (i == n) lv_obj_clear_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
@@ -1742,6 +2352,17 @@ static void showPage(int n, bool fromRotation) {
   if (!fromRotation) s_screenAt = millis();
   if (n == 1) updateCrypto();
   if (n == 3) updateSettings();
+  if (n == 4) {
+    if (!s_aiBuilt) {
+      buildAiTab(pageAi);
+      s_aiBuilt = true;
+    }
+    aiMonitorForceRefresh();
+    updateAiPage();
+  } else if (s_aiBuilt) {
+    if (pageAi) lv_obj_clean(pageAi);
+    aiResetObjects();
+  }
 }
 
 void uiShowTab(int n) { showPage(n, false); }
@@ -1894,6 +2515,29 @@ void uiLoop() {
       lastWifiStatus = millis();
       wifiUpdateStatus();
     }
+  }
+
+  static uint32_t lastAi = 0;
+  if (millis() - lastAi >= 500) {
+    lastAi = millis();
+    uint32_t version = aiMonitorVersion();
+    if (version != s_aiVersion) {
+      s_aiVersion = version;
+      aiMonitorCopy(s_ai);
+      updateAiPage();
+      uiSetAiBadge(s_ai.pendingCount > 0);
+      if (s_ai.pendingCount > 0 && s_aiPendingSeen == 0 && s_curTab != 4 &&
+          s_ai.configured && s_ai.online) {
+        uiToast("IA: solicitud pendiente");
+      }
+      s_aiPendingSeen = s_ai.pendingCount;
+    }
+  }
+
+  if (s_aiKbRemove && aiKb && aiKbModal && lv_obj_has_flag(aiKbModal, LV_OBJ_FLAG_HIDDEN)) {
+    lv_obj_del(aiKb);
+    aiKb = nullptr;
+    s_aiKbRemove = false;
   }
 
   if (toast && toastUntil && millis() > toastUntil) {

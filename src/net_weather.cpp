@@ -1,4 +1,5 @@
 #include "net_weather.h"
+#include "ai_monitor.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -214,6 +215,7 @@ static void weatherTask(void* arg) {
     if (WiFi.status() == WL_CONNECTED && (due || force)) {
       weatherFetchNow();
     }
+    aiMonitorService();
     vTaskDelay(pdMS_TO_TICKS(2000));
   }
 }

@@ -16,6 +16,8 @@ struct AppConfig {
   String  tzName      = DEF_TZ;
   bool     lightTheme = false;
   uint8_t  brightness = 100;
+  String   aiUrl;
+  bool     aiNotify = true;
 };
 
 extern AppConfig g_cfg;

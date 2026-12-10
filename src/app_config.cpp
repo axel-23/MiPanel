@@ -57,6 +57,13 @@ static void sanitizeConfig() {
   if (g_cfg.utcOffset < -12 * 3600 || g_cfg.utcOffset > 14 * 3600) g_cfg.utcOffset = DEF_UTC_OFFSET;
   if (g_cfg.brightness < 5)   g_cfg.brightness = 5;
   if (g_cfg.brightness > 100) g_cfg.brightness = 100;
+
+  g_cfg.aiUrl.trim();
+  while (g_cfg.aiUrl.endsWith("/")) g_cfg.aiUrl.remove(g_cfg.aiUrl.length() - 1);
+  if (g_cfg.aiUrl.length() > 120) g_cfg.aiUrl = g_cfg.aiUrl.substring(0, 120);
+  if (g_cfg.aiUrl.length() && !g_cfg.aiUrl.startsWith("http://") && !g_cfg.aiUrl.startsWith("https://")) {
+    g_cfg.aiUrl = String("http://") + g_cfg.aiUrl;
+  }
 }
 
 bool configLoad() {
@@ -86,6 +93,8 @@ bool configLoad() {
   if (doc.containsKey("tzName"))      g_cfg.tzName = doc["tzName"].as<String>();
   if (doc.containsKey("lightTheme"))  g_cfg.lightTheme = doc["lightTheme"].as<bool>();
   if (doc.containsKey("brightness")) g_cfg.brightness = doc["brightness"].as<uint8_t>();
+  if (doc.containsKey("aiUrl"))      g_cfg.aiUrl = doc["aiUrl"].as<String>();
+  if (doc.containsKey("aiNotify"))   g_cfg.aiNotify = doc["aiNotify"].as<bool>();
   sanitizeConfig();
   return true;
 }
@@ -112,6 +121,8 @@ String configJson() {
   doc["tzName"] = g_cfg.tzName;
   doc["lightTheme"] = g_cfg.lightTheme;
   doc["brightness"] = g_cfg.brightness;
+  doc["aiUrl"] = g_cfg.aiUrl;
+  doc["aiNotify"] = g_cfg.aiNotify;
   String out;
   serializeJson(doc, out);
   configUnlock();
@@ -137,6 +148,8 @@ bool configSave() {
   doc["tzName"] = g_cfg.tzName;
   doc["lightTheme"] = g_cfg.lightTheme;
   doc["brightness"] = g_cfg.brightness;
+  doc["aiUrl"] = g_cfg.aiUrl;
+  doc["aiNotify"] = g_cfg.aiNotify;
   configUnlock();
 
   File f = LittleFS.open(CONFIG_FILE, "w");
@@ -166,6 +179,8 @@ bool configApplyJson(const String& json) {
   if (doc.containsKey("tzName"))     g_cfg.tzName = doc["tzName"].as<String>();
   if (doc.containsKey("lightTheme")) g_cfg.lightTheme = doc["lightTheme"].as<bool>();
   if (doc.containsKey("brightness")) g_cfg.brightness = doc["brightness"].as<uint8_t>();
+  if (doc.containsKey("aiUrl"))      g_cfg.aiUrl = doc["aiUrl"].as<String>();
+  if (doc.containsKey("aiNotify"))   g_cfg.aiNotify = doc["aiNotify"].as<bool>();
   sanitizeConfig();
   uint8_t br = g_cfg.brightness;
   configUnlock();
