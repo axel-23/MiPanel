@@ -25,6 +25,8 @@ pintando el parametro `D97706` como texto.
   mezclar el parametro de color con el contenido.
 - El spangroup usa una altura calculada (maximo 2000 px) en vez de
   `LV_SIZE_CONTENT`, que bloqueaba el layout al abrir el detalle.
+- Al cambiar el texto, el detalle vuelve al inicio y deja un margen superior
+  para que la primera linea no se pegue a la etiqueta **COMANDO/RESPUESTA**.
 - El color se mantiene tambien en titulos, bloques de codigo y separadores.
 
 ## Pruebas
