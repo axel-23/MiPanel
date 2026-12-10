@@ -28,6 +28,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Un formulario `multiselect` ya no deja los botones bloqueados sin error ni detiene la sesion.
 - Los fallos al responder permisos o formularios muestran un aviso en el panel.
 - La respuesta de permisos reintenta con la clave `reply` en versiones nuevas de OpenCode.
+- El detalle de Claude ya no mezcla los nombres de archivo con las etiquetas de color al ajustar lineas; el color inline se sustituye por texto plano.
 
 ## [1.4.0] - 2026-12-09
 
