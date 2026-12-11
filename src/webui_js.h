@@ -425,6 +425,7 @@ async function loadConfig(){
     if($('aiUrl')) $('aiUrl').value=c.aiUrl||'';
     if($('aiNotify')) $('aiNotify').checked=c.aiNotify!==false;
     if($('aiToken')) $('aiToken').value='';
+    if($('aiPin')) $('aiPin').value='';
     aiBadgeSet(!!c.aiConfigured);
     initChartCoins();
     if(document.querySelector('.page.active')?.id==='page-cripto' && !chartData) loadChart(false);
@@ -436,8 +437,11 @@ async function postConfig(extra={}){
   if($('aiNotify')) body.aiNotify=$('aiNotify').checked;
   const aiToken=$('aiToken')?$('aiToken').value.trim():'';
   if(aiToken) body.aiToken=aiToken;
+  const aiPin=$('aiPin')?$('aiPin').value.trim():'';
+  if(aiPin) body.aiPin=aiPin;
   Object.assign(body, extra||{});
   if(body.aiTokenClear) delete body.aiToken;
+  if(body.aiPinClear) delete body.aiPin;
   const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json(); if(!j.ok) throw new Error(j.error||'Error');
 }
@@ -445,9 +449,11 @@ function aiBadgeSet(configured){ const b=$('aiBadge'); if(!b) return; b.textCont
 async function saveAi(){
   try{
     const typed=$('aiToken')?$('aiToken').value.trim():'';
+    const typedPin=$('aiPin')?$('aiPin').value.trim():'';
     await postConfig();
     if($('aiToken')) $('aiToken').value='';
-    if(cfg){ cfg.aiUrl=$('aiUrl')?$('aiUrl').value.trim():cfg.aiUrl; cfg.aiNotify=$('aiNotify')?$('aiNotify').checked:cfg.aiNotify; cfg.aiConfigured=!!typed||!!cfg.aiConfigured; aiBadgeSet(cfg.aiConfigured); }
+    if($('aiPin')) $('aiPin').value='';
+    if(cfg){ cfg.aiUrl=$('aiUrl')?$('aiUrl').value.trim():cfg.aiUrl; cfg.aiNotify=$('aiNotify')?$('aiNotify').checked:cfg.aiNotify; cfg.aiConfigured=!!typed||!!cfg.aiConfigured; cfg.aiPinConfigured=!!typedPin||!!cfg.aiPinConfigured; aiBadgeSet(cfg.aiConfigured); }
     setMsg('aiMsg','Monitor IA guardado.',true);
   }catch(e){ setMsg('aiMsg',String(e),false); }
 }
@@ -462,6 +468,15 @@ async function clearAiToken(){
     if($('aiToken')) $('aiToken').value='';
     if(cfg){ cfg.aiConfigured=false; aiBadgeSet(false); }
     setMsg('aiMsg','Token borrado.',true);
+  }catch(e){ setMsg('aiMsg',String(e),false); }
+}
+async function clearAiPin(){
+  if(!confirm('Borrar el PIN de la IA?')) return;
+  try{
+    await postConfig({aiPinClear:true});
+    if($('aiPin')) $('aiPin').value='';
+    if(cfg) cfg.aiPinConfigured=false;
+    setMsg('aiMsg','PIN borrado.',true);
   }catch(e){ setMsg('aiMsg',String(e),false); }
 }
 async function saveWeather(){ try{ await postConfig(); setMsg('cMsg','Clima guardado. Actualizando...',true); loadStatus(); setTimeout(loadStatus,3500); }catch(e){ setMsg('cMsg',String(e),false); } }

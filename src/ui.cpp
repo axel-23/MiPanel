@@ -237,9 +237,16 @@ static lv_obj_t* aiKbTitle = nullptr;
 static lv_obj_t* aiKbText = nullptr;
 static lv_obj_t* aiKb = nullptr;
 static lv_obj_t* aiBadge = nullptr;
+static lv_obj_t* aiPinModal = nullptr;
+static lv_obj_t* aiPinDots = nullptr;
+static lv_obj_t* aiPinMsg = nullptr;
+static lv_obj_t* aiPinMatrix = nullptr;
 static AiState    s_ai;
 static uint32_t   s_aiVersion = 0;
 static bool       s_aiBuilt = false;
+static bool       s_aiUnlocked = false;
+static bool       s_aiPinEnabled = false;
+static String     s_aiPinBuf;
 static String     s_aiSelectedId;
 static String     s_aiAnswerKey;
 static String     s_aiActionId;
@@ -1702,6 +1709,64 @@ static void cbAiKbCancel(lv_event_t*) {
   s_aiKbRemove = true;
 }
 
+static void aiPinUpdate() {
+  if (!aiPinDots) return;
+  String dots;
+  for (size_t i = 0; i < s_aiPinBuf.length(); i++) dots += "*";
+  if (!dots.length()) dots = "----";
+  lv_label_set_text(aiPinDots, dots.c_str());
+  if (aiPinMsg) lv_label_set_text(aiPinMsg, "");
+}
+
+static void cbAiPinKey(lv_event_t*) {
+  if (!aiPinMatrix) return;
+  uint16_t id = lv_btnmatrix_get_selected_btn(aiPinMatrix);
+  const char* text = lv_btnmatrix_get_btn_text(aiPinMatrix, id);
+  if (!text) return;
+  if (strcmp(text, "Borrar") == 0) {
+    if (s_aiPinBuf.length()) s_aiPinBuf.remove(s_aiPinBuf.length() - 1);
+    aiPinUpdate();
+    return;
+  }
+  if (strcmp(text, "OK") == 0) {
+    if (s_aiPinBuf.length() < 4) {
+      if (aiPinMsg) lv_label_set_text(aiPinMsg, "Minimo 4 digitos");
+      return;
+    }
+    if (aiPinVerify(s_aiPinBuf)) {
+      s_aiUnlocked = true;
+      s_aiPinBuf = "";
+      if (aiPinModal) lv_obj_add_flag(aiPinModal, LV_OBJ_FLAG_HIDDEN);
+      aiMonitorForceRefresh();
+      updateAiPage();
+    } else {
+      s_aiPinBuf = "";
+      aiPinUpdate();
+      if (aiPinMsg) lv_label_set_text(aiPinMsg, "PIN incorrecto");
+    }
+    return;
+  }
+  if (text[0] >= '0' && text[0] <= '9' && s_aiPinBuf.length() < 8) {
+    s_aiPinBuf += text[0];
+    aiPinUpdate();
+  }
+}
+
+static void aiPinRefresh() {
+  if (!aiPinModal) return;
+  s_aiPinEnabled = aiPinConfigured();
+  bool locked = s_aiPinEnabled && !s_aiUnlocked;
+  if (locked) {
+    s_aiPinBuf = "";
+    if (aiPinMsg) lv_label_set_text(aiPinMsg, "");
+    aiPinUpdate();
+    lv_obj_clear_flag(aiPinModal, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(aiPinModal);
+  } else {
+    lv_obj_add_flag(aiPinModal, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 static void buildAiTab(lv_obj_t* page) {
   mkLabel(page, "Monitor IA", &lv_font_montserrat_20, C_TEXT, 16, 4, 180, 28);
   aiStatusPill = mkPanel(page, 196, 6, 110, 24, C_PANEL2, 12);
@@ -2043,6 +2108,42 @@ static void buildAiTab(lv_obj_t* page) {
   mkButton(aiKbModal, "Enviar", 24, 130, 200, 40, cbAiKbSend, nullptr, true);
   mkButton(aiKbModal, "Cancelar", 256, 130, 200, 40, cbAiKbCancel, nullptr);
 
+  // PIN de acceso a la pagina IA.
+  aiPinModal = lv_obj_create(page);
+  lv_obj_set_pos(aiPinModal, 0, 0);
+  lv_obj_set_size(aiPinModal, 480, 380);
+  lv_obj_set_style_bg_color(aiPinModal, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_bg_opa(aiPinModal, LV_OPA_80, 0);
+  lv_obj_set_style_border_width(aiPinModal, 0, 0);
+  lv_obj_set_style_pad_all(aiPinModal, 0, 0);
+  lv_obj_clear_flag(aiPinModal, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(aiPinModal, LV_OBJ_FLAG_HIDDEN);
+  mkPanel(aiPinModal, 8, 8, 464, 364, C_PANEL, 16);
+  mkLabel(aiPinModal, "PIN de IA", &lv_font_montserrat_20, C_TEXT, 24, 20, 432, 28);
+  mkLabel(aiPinModal, "Ingresa el PIN para acceder", &lv_font_montserrat_12, C_MUTED, 24, 54, 432, 20);
+  aiPinDots = mkLabel(aiPinModal, "----", &lv_font_montserrat_28, C_ACCENT, 24, 86, 432, 36, LV_TEXT_ALIGN_CENTER);
+  aiPinMsg = mkLabel(aiPinModal, "", &lv_font_montserrat_12, C_RED, 24, 126, 432, 20, LV_TEXT_ALIGN_CENTER);
+  aiPinMatrix = lv_btnmatrix_create(aiPinModal);
+  lv_obj_set_pos(aiPinMatrix, 60, 160);
+  lv_obj_set_size(aiPinMatrix, 360, 190);
+  static const char* pinMap[] = {
+    "1", "2", "3", "\n",
+    "4", "5", "6", "\n",
+    "7", "8", "9", "\n",
+    "Borrar", "0", "OK", ""
+  };
+  lv_btnmatrix_set_map(aiPinMatrix, pinMap);
+  lv_obj_set_style_bg_color(aiPinMatrix, lv_color_hex(C_PANEL2), LV_PART_MAIN);
+  lv_obj_set_style_border_width(aiPinMatrix, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(aiPinMatrix, 6, 0);
+  lv_obj_set_style_bg_color(aiPinMatrix, lv_color_hex(C_PANEL), LV_PART_ITEMS);
+  lv_obj_set_style_border_width(aiPinMatrix, 1, LV_PART_ITEMS);
+  lv_obj_set_style_border_color(aiPinMatrix, lv_color_hex(C_LINE), LV_PART_ITEMS);
+  lv_obj_set_style_radius(aiPinMatrix, 8, LV_PART_ITEMS);
+  lv_obj_set_style_text_color(aiPinMatrix, lv_color_hex(C_TEXT), LV_PART_ITEMS);
+  lv_obj_set_style_text_font(aiPinMatrix, &lv_font_montserrat_16, LV_PART_ITEMS);
+  lv_obj_add_event_cb(aiPinMatrix, cbAiPinKey, LV_EVENT_VALUE_CHANGED, nullptr);
+
   updateAiPage();
 }
 
@@ -2338,6 +2439,11 @@ static void updateAiPage() {
   bool listOpen = aiModal && !lv_obj_has_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
   bool reqOpen = aiReqModal && !lv_obj_has_flag(aiReqModal, LV_OBJ_FLAG_HIDDEN);
   if (listOpen && !reqOpen) aiShowSessionList(false);
+
+  if (aiPinModal && s_aiPinEnabled && !s_aiUnlocked) {
+    lv_obj_clear_flag(aiPinModal, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(aiPinModal);
+  }
 }
 
 static void uiSetAiBadge(bool on) {
@@ -2432,6 +2538,13 @@ static void aiResetObjects() {
   aiKbTitle = nullptr;
   aiKbText = nullptr;
   aiKb = nullptr;
+  aiPinModal = nullptr;
+  aiPinDots = nullptr;
+  aiPinMsg = nullptr;
+  aiPinMatrix = nullptr;
+  s_aiUnlocked = false;
+  s_aiPinEnabled = false;
+  s_aiPinBuf = "";
   s_aiKbRemove = false;
   s_aiBusy = false;
   s_aiAlwaysArmed = false;
@@ -3288,9 +3401,12 @@ static void showPage(int n, bool fromRotation) {
     }
     aiMonitorForceRefresh();
     updateAiPage();
+    aiPinRefresh();
   } else if (s_aiBuilt) {
     if (pageAi) lv_obj_clean(pageAi);
     aiResetObjects();
+    s_aiUnlocked = false;
+    s_aiPinBuf = "";
     aiMonitorClearDetail();
     aiMonitorClearSessions();
   }

@@ -113,3 +113,7 @@ bool   aiTokenConfigured();
 String aiTokenGet();
 bool   aiTokenSet(const String& token);
 void   aiTokenClear();
+bool   aiPinConfigured();
+bool   aiPinSet(const String& pin);
+void   aiPinClear();
+bool   aiPinVerify(const String& pin);

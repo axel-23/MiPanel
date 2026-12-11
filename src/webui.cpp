@@ -82,6 +82,7 @@ static void handleConfigGet() {
   deserializeJson(doc, j);
   doc["wifiSsid"] = wifiSavedSsid();
   doc["aiConfigured"] = aiTokenConfigured();
+  doc["aiPinConfigured"] = aiPinConfigured();
   String out;
   serializeJson(doc, out);
   sendJson(200, out);
@@ -99,6 +100,16 @@ static void handleConfigPost() {
       String token = tokenDoc["aiToken"].as<String>();
       token.trim();
       if (token.length()) aiTokenSet(token);
+    }
+    if (tokenDoc["aiPinClear"] | false) {
+      aiPinClear();
+    } else if (tokenDoc.containsKey("aiPin")) {
+      String pin = tokenDoc["aiPin"].as<String>();
+      pin.trim();
+      if (pin.length() && !aiPinSet(pin)) {
+        sendJson(400, "{\"ok\":false,\"error\":\"PIN invalido (4-8 digitos)\"}");
+        return;
+      }
     }
   }
 
