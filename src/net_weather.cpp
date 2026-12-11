@@ -56,8 +56,9 @@ WIcon weatherIcon(int code, bool day) {
   return WI_CLOUD;
 }
 
-static bool httpGetJson(const String& url, String& payload, int timeoutMs = 12000) {
-  TlsGuard tls(20000);
+static bool httpGetJson(const String& url, String& payload, int timeoutMs = 12000,
+                        uint32_t lockMs = 20000) {
+  TlsGuard tls(lockMs);
   if (!tls.ok) {
     Serial.println("[HTTP] TLS ocupado");
     return false;
@@ -90,7 +91,7 @@ bool geocodeCity(const String& city, float& lat, float& lon, String& name, Strin
   String url = "https://geocoding-api.open-meteo.com/v1/search?name=" + q +
                "&count=1&language=es&format=json";
   String payload;
-  if (!httpGetJson(url, payload)) return false;
+  if (!httpGetJson(url, payload, 6000, 5000)) return false;
 
   DynamicJsonDocument doc(4096);
   DeserializationError err = deserializeJson(doc, payload);
