@@ -1,8 +1,8 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-10**<br>
-Rama activa: **`main`** (release 1.4.1 pendiente de tag)<br>
-Version estable: **1.4.1** (pendiente de tag)<br>
+Rama activa: **`main`** (release 1.5.0)<br>
+Version estable: **1.5.0** (tag `v1.5.0`)<br>
 Version anterior: **v1.4.0**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
@@ -130,10 +130,10 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Decidir version del siguiente release: 1.4.0 para el monitor IA y los fixes WiFi.
 - [x] Subir version a 1.4.0.
 - [x] Crear tag `v1.4.0`.
-- [x] Corregir fallo TLS de clima/cripto tras usar el monitor IA (1.4.1).
-- [x] Probar 1.4.1 en placa (clima/cripto + IA).
-- [x] Integrar los cambios posteriores a 1.4.0 (Claude, spans, dock) sobre 1.4.1.
-- [ ] Crear tag `v1.4.1` y publicar.
+- [x] Corregir fallo TLS de clima/cripto tras usar el monitor IA.
+- [x] Integrar los cambios posteriores a 1.4.0 (Claude, spans, dock).
+- [x] Probar 1.5.0 en placa (clima/cripto + IA).
+- [x] Crear tag `v1.5.0` y publicar.
 
 ## Fuera de alcance
 
@@ -151,4 +151,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.4.0 cerrada con el monitor IA completo (sesiones, permisos, preguntas, fase, tokens, agentes y detalle). Adaptador Claude Code integrado con hooks. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.5.0 cerrada con el monitor IA completo, adaptador Claude Code y la correccion de memoria/TLS de clima y cripto. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.

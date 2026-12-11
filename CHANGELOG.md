@@ -6,7 +6,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
-## [1.4.1] - 2026-12-10
+## [1.5.0] - 2026-12-10
 
 ### Added
 
