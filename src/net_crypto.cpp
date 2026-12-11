@@ -301,7 +301,12 @@ static bool cryptoFetchHistory(const String& id, int range, CoinHistory* target)
     target->errorText = "TLS ocupado";
     target->fetchedAt = millis();
     cryptoUnlock();
-    if (target == &g_history) g_historyDirty = true;
+    if (target == &g_history) {
+      s_histPending = true;
+      g_historyDirty = true;
+    } else if (target == &g_webHistory) {
+      s_webHistPending = true;
+    }
     return false;
   }
   WiFiClientSecure client;
