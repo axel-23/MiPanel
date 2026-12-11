@@ -1,4 +1,5 @@
 #include "ai_monitor.h"
+#include "net_tls.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -102,6 +103,7 @@ static bool httpGetJson(const String& url, const String& token,
   HTTPClient http;
   http.setConnectTimeout(AI_CONNECT_TIMEOUT);
   http.setTimeout(AI_HTTP_TIMEOUT);
+  http.setReuse(false);
   if (!http.begin(client, url)) {
     err = "URL invalida";
     return false;
@@ -111,10 +113,12 @@ static bool httpGetJson(const String& url, const String& token,
   if (code != 200) {
     err = code > 0 ? String("HTTP ") + code : http.errorToString(code);
     http.end();
+    client.stop();
     return false;
   }
   String body = http.getString();
   http.end();
+  client.stop();
   DeserializationError derr = deserializeJson(doc, body);
   if (derr) {
     err = String("JSON: ") + derr.c_str();
@@ -137,6 +141,7 @@ static bool httpPostJson(const String& url, const String& token,
   HTTPClient http;
   http.setConnectTimeout(AI_CONNECT_TIMEOUT);
   http.setTimeout(AI_HTTP_TIMEOUT);
+  http.setReuse(false);
   if (!http.begin(client, url)) {
     err = "URL invalida";
     return false;
@@ -147,9 +152,11 @@ static bool httpPostJson(const String& url, const String& token,
   if (code != 200) {
     err = code > 0 ? String("HTTP ") + code : http.errorToString(code);
     http.end();
+    client.stop();
     return false;
   }
   http.end();
+  client.stop();
   return true;
 }
 
@@ -307,7 +314,7 @@ static void fetchDetail() {
     return;
   }
 
-  static DynamicJsonDocument doc(6144);
+  DynamicJsonDocument doc(6144);
   doc.clear();
   int code = 0;
   String err;
@@ -413,7 +420,8 @@ void aiMonitorService() {
   uint32_t interval = active ? AI_ACTIVE_POLL_MS : (s_notify ? AI_BADGE_POLL_MS : AI_IDLE_POLL_MS);
   uint32_t now = millis();
 
-  if (s_force || (now - s_lastPoll) >= interval) {
+  // No competir por buffers WiFi internos con un handshake TLS en curso.
+  if (!tlsActive() && (s_force || (now - s_lastPoll) >= interval)) {
     s_force = false;
     s_lastPoll = now;
     if (!s_url.length() || !s_token.length()) {
@@ -434,7 +442,7 @@ void aiMonitorService() {
   xSemaphoreTake(s_mutex, portMAX_DELAY);
   needDetail = s_detailLoading;
   xSemaphoreGive(s_mutex);
-  if (needDetail) fetchDetail();
+  if (needDetail && !tlsActive()) fetchDetail();
 }
 
 void aiMonitorBegin() {
@@ -498,6 +506,32 @@ void aiMonitorRequestDetail(const String& sessionID) {
   }
   if (!s_detailReady) s_detailLoading = true;
   bumpLocked();
+  xSemaphoreGive(s_mutex);
+}
+
+void aiMonitorClearSessions() {
+  if (!s_mutex) return;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  s_state.sessionCount = 0;
+  for (int i = 0; i < AI_MAX_SESSIONS; i++) s_state.sessions[i] = AiSessionInfo();
+  s_state.eventCount = 0;
+  for (int i = 0; i < AI_MAX_EVENTS; i++) s_state.events[i] = AiEventInfo();
+  s_state.lastEvent = "";
+  bumpLocked();
+  xSemaphoreGive(s_mutex);
+}
+
+void aiMonitorClearDetail() {
+  if (!s_mutex) return;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  bool changed = s_detailSession.length() || s_detailText.length() ||
+                 s_detailKind.length() || s_detailReady || s_detailLoading;
+  s_detailSession = "";
+  s_detailKind = "";
+  s_detailText = "";
+  s_detailReady = false;
+  s_detailLoading = false;
+  if (changed) bumpLocked();
   xSemaphoreGive(s_mutex);
 }
 

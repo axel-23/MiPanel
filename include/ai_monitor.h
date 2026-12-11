@@ -101,6 +101,8 @@ bool aiMonitorReplyPermission(const String& id, const char* decision);
 bool aiMonitorReplyForm(const String& id, const String& answerJson);
 String aiMonitorTest();
 void   aiMonitorRequestDetail(const String& sessionID);
+void   aiMonitorClearDetail();
+void   aiMonitorClearSessions();
 bool   aiMonitorDetailReady(const String& sessionID);
 String aiMonitorDetailKind();
 String aiMonitorDetailText();

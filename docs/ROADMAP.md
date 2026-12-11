@@ -1,9 +1,9 @@
 # Estado y pendientes
 
-Ultima actualizacion: **2026-12-09**<br>
-Rama activa: **`main`** (release 1.4.0)<br>
-Version estable: **1.4.0** (tag `v1.4.0`)<br>
-Version anterior: **v1.3.0**
+Ultima actualizacion: **2026-12-10**<br>
+Rama activa: **`fix/tls-memory-1.4.0`** (release 1.4.1)<br>
+Version estable: **1.4.1** (pendiente de tag)<br>
+Version anterior: **v1.4.0**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
 publicados vive en [CHANGELOG.md](../CHANGELOG.md); las decisiones tecnicas,
@@ -130,6 +130,9 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Decidir version del siguiente release: 1.4.0 para el monitor IA y los fixes WiFi.
 - [x] Subir version a 1.4.0.
 - [x] Crear tag `v1.4.0`.
+- [x] Corregir fallo TLS de clima/cripto tras usar el monitor IA (1.4.1).
+- [ ] Probar 1.4.1 en placa y crear tag `v1.4.1`.
+- [ ] Integrar los cambios posteriores a 1.4.0 (Claude, spans, dock) sobre 1.4.1.
 
 ## Fuera de alcance
 

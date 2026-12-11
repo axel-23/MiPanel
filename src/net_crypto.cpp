@@ -1,6 +1,7 @@
 #include "net_crypto.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include "net_tls.h"
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <esp_heap_caps.h>
@@ -133,6 +134,11 @@ bool cryptoFetchNow() {
                "&vs_currencies=" + currency +
                "&include_24hr_change=true&include_last_updated_at=true";
 
+  TlsGuard tls(20000);
+  if (!tls.ok) {
+    Serial.println("[CRIPTO] TLS ocupado");
+    return false;
+  }
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
@@ -286,6 +292,18 @@ static bool cryptoFetchHistory(const String& id, int range, CoinHistory* target)
   Serial.printf("[CRIPTO] historia fetch %s heap=%u psram=%u\n", url.c_str(),
                 (unsigned)ESP.getFreeHeap(),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  TlsGuard tls(20000);
+  if (!tls.ok) {
+    Serial.println("[CRIPTO] historia TLS ocupado");
+    cryptoLock();
+    target->loading = false;
+    target->error = true;
+    target->errorText = "TLS ocupado";
+    target->fetchedAt = millis();
+    cryptoUnlock();
+    if (target == &g_history) g_historyDirty = true;
+    return false;
+  }
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;

@@ -14,6 +14,7 @@
 #include "wifi_manager.h"
 #include "net_weather.h"
 #include "net_crypto.h"
+#include "net_tls.h"
 #include "images.h"
 #include "ai_monitor.h"
 #include "ui.h"
@@ -164,17 +165,25 @@ static void displayBegin() {
 
   lv_init();
 
-  disp_draw_buf = (lv_color_t*)heap_caps_malloc(sizeof(lv_color_t) * SCREEN_W * 40,
-                                                 MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  // PSRAM libera ~38 KB de RAM interna para los handshakes TLS de clima/cripto.
+  uint32_t drawLines = 40;
+  disp_draw_buf = (lv_color_t*)heap_caps_malloc(sizeof(lv_color_t) * SCREEN_W * drawLines,
+                                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!disp_draw_buf) {
-    Serial.println("[LVGL] draw buffer fallback");
-    disp_draw_buf = (lv_color_t*)malloc(sizeof(lv_color_t) * SCREEN_W * 20);
+    Serial.println("[LVGL] draw buffer PSRAM fallback");
+    disp_draw_buf = (lv_color_t*)heap_caps_malloc(sizeof(lv_color_t) * SCREEN_W * drawLines,
+                                                   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  }
+  if (!disp_draw_buf) {
+    Serial.println("[LVGL] draw buffer 20-line fallback");
+    drawLines = 20;
+    disp_draw_buf = (lv_color_t*)malloc(sizeof(lv_color_t) * SCREEN_W * drawLines);
   }
   if (!disp_draw_buf) {
     Serial.println("[LVGL] FATAL: sin draw buffer");
     while (1) delay(1000);
   }
-  lv_disp_draw_buf_init(&draw_buf, disp_draw_buf, nullptr, SCREEN_W * 40);
+  lv_disp_draw_buf_init(&draw_buf, disp_draw_buf, nullptr, SCREEN_W * drawLines);
 
   lv_disp_drv_init(&disp_drv);
   disp_drv.hor_res = SCREEN_W;
@@ -314,6 +323,7 @@ void setup() {
   displaySetBrightness(bright);
 
   wifiBegin();
+  tlsBegin();
   weatherBegin();
   cryptoBegin();
 

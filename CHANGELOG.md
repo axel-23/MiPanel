@@ -6,6 +6,16 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-10
+
+### Fixed
+
+- Cripto y clima fallaban con `esp-sha: Failed to allocate buf memory` despues de usar el monitor IA; el boton **Actualizar** repetia "Error de red. Reintentando...". El bufer de dibujo LVGL pasa a PSRAM para liberar ~38 KB de RAM interna.
+- El monitor IA libera el detalle y las sesiones al cerrar la hoja o salir de la pestana, y el documento JSON del detalle se libera al terminar la peticion.
+- Las peticiones HTTPS de clima y cripto se serializan para no competir por buffers internos/DMA durante el handshake.
+- Las peticiones HTTP del monitor IA cierran la conexion (`setReuse(false)` + `stop`) para no dejar sockets/buffers retenidos.
+- El monitor IA no sondea el puente mientras hay un TLS en curso.
+
 ## [1.4.0] - 2026-12-09
 
 ### Added

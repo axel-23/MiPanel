@@ -1387,6 +1387,7 @@ static void cbAiList(lv_event_t*) {
 
 static void cbAiDetailClose(lv_event_t*) {
   if (aiDetailModal) lv_obj_add_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
+  aiMonitorClearDetail();
 }
 
 static void aiUpdateDetailModal() {
@@ -2253,6 +2254,11 @@ static void aiResetObjects() {
   aiDetailTag = nullptr;
   aiDetailText = nullptr;
   s_aiDetailId = "";
+  s_ai.sessionCount = 0;
+  for (int i = 0; i < AI_MAX_SESSIONS; i++) s_ai.sessions[i] = AiSessionInfo();
+  s_ai.eventCount = 0;
+  for (int i = 0; i < AI_MAX_EVENTS; i++) s_ai.events[i] = AiEventInfo();
+  s_ai.lastEvent = "";
   aiReqModal = nullptr;
   aiReqKind = nullptr;
   aiReqSession = nullptr;
@@ -3129,6 +3135,8 @@ static void showPage(int n, bool fromRotation) {
   } else if (s_aiBuilt) {
     if (pageAi) lv_obj_clean(pageAi);
     aiResetObjects();
+    aiMonitorClearDetail();
+    aiMonitorClearSessions();
   }
 }
 

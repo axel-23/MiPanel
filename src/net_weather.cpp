@@ -2,6 +2,7 @@
 #include "ai_monitor.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include "net_tls.h"
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <ctime>
@@ -56,6 +57,11 @@ WIcon weatherIcon(int code, bool day) {
 }
 
 static bool httpGetJson(const String& url, String& payload, int timeoutMs = 12000) {
+  TlsGuard tls(20000);
+  if (!tls.ok) {
+    Serial.println("[HTTP] TLS ocupado");
+    return false;
+  }
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
