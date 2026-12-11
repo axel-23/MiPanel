@@ -136,8 +136,10 @@ mismo.
    `tools/ai-bridge/run.sh` en Linux (copia `bridge.json.example` a
    `bridge.json` y pon un token largo).
 2. En **Ajustes web > Monitor IA**, pon la URL del PC
-   (`http://IP_DEL_PC:8787`) y el token del puente.
-3. Abre la pestana **IA** del panel.
+   (`http://IP_DEL_PC:8787`) y el token del puente. Opcionalmente define un
+   **PIN de 4-8 digitos** para pedirlo al abrir la pestana IA.
+3. Abre la pestana **IA** del panel. Si hay PIN, introduce el codigo en el
+   teclado de la pantalla.
 
 El detalle del puente, endpoints y seguridad esta en
 [tools/ai-bridge/README.md](tools/ai-bridge/README.md) y en

@@ -6,6 +6,10 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Added
+
+- PIN de acceso a la pestana IA (4-8 digitos), configurable desde Ajustes web y guardado en Preferences; se pide al entrar y no se devuelve en `/api/config`.
+
 ### Fixed
 
 - El detalle de IA limita los spans a 64 y vuelca el resto como texto plano para no agotar el heap de LVGL.
