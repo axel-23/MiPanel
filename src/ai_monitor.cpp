@@ -648,3 +648,41 @@ void aiTokenClear() {
   s_configDirty = true;
   s_lastPoll = 0;
 }
+
+bool aiPinConfigured() {
+  Preferences p;
+  if (!p.begin("mipanel", true)) return false;
+  String pin = p.getString("aiPin", "");
+  p.end();
+  return pin.length() >= 4;
+}
+
+bool aiPinSet(const String& pin) {
+  String value = pin;
+  value.trim();
+  if (value.length() < 4 || value.length() > 8) return false;
+  for (size_t i = 0; i < value.length(); i++) {
+    if (value[i] < '0' || value[i] > '9') return false;
+  }
+  Preferences p;
+  if (!p.begin("mipanel", false)) return false;
+  p.putString("aiPin", value);
+  p.end();
+  return true;
+}
+
+void aiPinClear() {
+  Preferences p;
+  if (p.begin("mipanel", false)) {
+    p.remove("aiPin");
+    p.end();
+  }
+}
+
+bool aiPinVerify(const String& pin) {
+  Preferences p;
+  if (!p.begin("mipanel", true)) return false;
+  String stored = p.getString("aiPin", "");
+  p.end();
+  return stored.length() >= 4 && stored == pin;
+}

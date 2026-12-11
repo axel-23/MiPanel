@@ -269,6 +269,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         <div>
           <label>URL del puente</label><input id="aiUrl" placeholder="http://192.168.0.40:8787">
           <label>Token</label><input id="aiToken" type="password" placeholder="Dejar vacio para mantener el actual">
+          <label>PIN de IA (4-8 digitos)</label><input id="aiPin" type="password" inputmode="numeric" maxlength="8" placeholder="Dejar vacio para mantener el actual">
         </div>
         <div>
           <label>Avisos</label>
@@ -277,7 +278,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
             <button class="btn primary" onclick="saveAi()">Guardar IA</button>
             <button class="btn" onclick="openAiTab()">Abrir en el panel</button>
           </div>
-          <div class="row" style="margin-top:8px"><button class="btn danger" onclick="clearAiToken()">Borrar token</button></div>
+          <div class="row" style="margin-top:8px"><button class="btn danger" onclick="clearAiToken()">Borrar token</button><button class="btn danger" onclick="clearAiPin()">Borrar PIN</button></div>
         </div>
       </div>
       <div class="msg" id="aiMsg"></div>
