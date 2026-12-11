@@ -451,16 +451,8 @@ async function saveAi(){
     setMsg('aiMsg','Monitor IA guardado.',true);
   }catch(e){ setMsg('aiMsg',String(e),false); }
 }
-async function testAi(){
-  setMsg('aiMsg','Probando...',true);
-  try{
-    const j=await api('/api/ai/test');
-    if(j.ok) setMsg('aiMsg','Puente OK'+(j.opencode?' y OpenCode activo':' (OpenCode no disponible)'),true);
-    else setMsg('aiMsg',j.error||'Error',false);
-  }catch(e){ setMsg('aiMsg',String(e),false); }
-}
 async function openAiTab(){
-  try{ await fetch('/api/tab?n=4'); setMsg('aiMsg','Monitor abierto en el panel.',true); }
+  try{ await fetch('/api/tab?n=3'); setMsg('aiMsg','Monitor abierto en el panel.',true); }
   catch(e){ setMsg('aiMsg',String(e),false); }
 }
 async function clearAiToken(){

@@ -28,6 +28,7 @@ struct AiSessionInfo {
   String   previewKind;
   String   agents;
   uint32_t tokens;
+  float    tokPerSec;
   uint32_t elapsed;
   String   outcome;
 };
@@ -75,6 +76,7 @@ struct AiState {
   bool     configured;
   bool     online;
   bool     opencode;
+  bool     claude;
   uint8_t  sessionCount;
   AiSessionInfo sessions[AI_MAX_SESSIONS];
   uint8_t  eventCount;
@@ -100,7 +102,7 @@ void     aiMonitorCopy(AiState& out);
 bool aiMonitorReplyPermission(const String& id, const char* decision);
 bool aiMonitorReplyForm(const String& id, const String& answerJson);
 String aiMonitorTest();
-void   aiMonitorRequestDetail(const String& sessionID);
+void   aiMonitorRequestDetail(const String& sessionID, bool force = false);
 void   aiMonitorClearDetail();
 void   aiMonitorClearSessions();
 bool   aiMonitorDetailReady(const String& sessionID);

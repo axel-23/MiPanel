@@ -215,6 +215,8 @@ static lv_obj_t* aiDetailStats = nullptr;
 static lv_obj_t* aiDetailTag = nullptr;
 static lv_obj_t* aiDetailText = nullptr;
 static String    s_aiDetailId;
+static uint32_t  s_aiDetailAt = 0;
+static String    s_aiDetailShown;
 static lv_obj_t* aiReqModal = nullptr;
 static lv_obj_t* aiReqKind = nullptr;
 static lv_obj_t* aiReqSession = nullptr;
@@ -244,6 +246,7 @@ static String     s_aiActionId;
 static String     s_aiShownReqId;
 static String     s_aiDismissedId;
 static uint16_t   s_aiPendingSeen = 0;
+static String     s_aiErrorShown;
 static uint32_t   s_aiActionAt = 0;
 static bool       s_aiBusy = false;
 static bool       s_aiKbRemove = false;
@@ -1182,6 +1185,12 @@ static String aiTokensText(uint32_t tokens) {
   return String(buf);
 }
 
+static String aiRateText(float rate) {
+  char buf[24];
+  snprintf(buf, sizeof(buf), "%.1f tok/s", (double)rate);
+  return String(buf);
+}
+
 static const char* aiPhaseName(const String& phase, const String& status, const String& outcome) {
   if (phase == "thinking") return "Pensando";
   if (phase == "responding") return "Respondiendo";
@@ -1386,8 +1395,95 @@ static void cbAiList(lv_event_t*) {
 }
 
 static void cbAiDetailClose(lv_event_t*) {
+  s_aiDetailAt = 0;
   if (aiDetailModal) lv_obj_add_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
   aiMonitorClearDetail();
+}
+
+static bool aiHex6(const String& text, uint32_t& value) {
+  if (text.length() != 6) return false;
+  value = 0;
+  for (size_t i = 0; i < 6; i++) {
+    char c = text[i];
+    int digit;
+    if (c >= '0' && c <= '9') digit = c - '0';
+    else if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
+    else if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
+    else return false;
+    value = (value << 4) | (uint32_t)digit;
+  }
+  return true;
+}
+
+static void aiAddDetailSpan(const String& text, uint32_t color) {
+  if (!aiDetailText || !text.length()) return;
+  lv_span_t* span = lv_spangroup_new_span(aiDetailText);
+  if (!span) return;
+  lv_span_set_text(span, text.c_str());
+  lv_style_set_text_font(&span->style, &lv_font_montserrat_12);
+  lv_style_set_text_color(&span->style, lv_color_hex(color));
+}
+
+static void aiSetDetailRich(const String& text) {
+  if (!aiDetailText) return;
+  if (s_aiDetailShown == text) return;
+  s_aiDetailShown = text;
+
+  while (lv_spangroup_get_child_cnt(aiDetailText) > 0) {
+    lv_spangroup_del_span(aiDetailText, lv_spangroup_get_child(aiDetailText, 0));
+  }
+
+  uint32_t color = C_TEXT;
+  bool inColor = false;
+  String part;
+  part.reserve(text.length());
+  for (size_t i = 0; i < text.length(); i++) {
+    char c = text[i];
+    if (c == '#') {
+      if (i + 1 < text.length() && text[i + 1] == '#') {
+        part += '#';
+        i++;
+        continue;
+      }
+      if (!inColor && i + 7 < text.length() && text[i + 7] == ' ') {
+        String hex = text.substring(i + 1, i + 7);
+        uint32_t value = 0;
+        if (aiHex6(hex, value)) {
+          aiAddDetailSpan(part, color);
+          part = "";
+          color = value;
+          inColor = true;
+          i += 7;
+          continue;
+        }
+      }
+      if (inColor) {
+        aiAddDetailSpan(part, color);
+        part = "";
+        color = C_TEXT;
+        inColor = false;
+        continue;
+      }
+      part += '#';
+    } else {
+      part += c;
+    }
+  }
+  aiAddDetailSpan(part, color);
+  if (lv_spangroup_get_child_cnt(aiDetailText) == 0) {
+    aiAddDetailSpan("Sin detalle reciente.", C_MUTED);
+  }
+  int lineBreaks = 0;
+  for (size_t i = 0; i < text.length(); i++) {
+    if (text[i] == '\n') lineBreaks++;
+  }
+  int approxLines = 1 + lineBreaks + (int)(text.length() / 42);
+  int height = 20 + approxLines * 18;
+  if (height < 40) height = 40;
+  if (height > 2000) height = 2000;
+  lv_obj_set_height(aiDetailText, height);
+  lv_obj_t* box = lv_obj_get_parent(aiDetailText);
+  if (box) lv_obj_scroll_to_y(box, 0, LV_ANIM_OFF);
 }
 
 static void aiUpdateDetailModal() {
@@ -1399,6 +1495,10 @@ static void aiUpdateDetailModal() {
   }
   AiSessionInfo& info = s_ai.sessions[selected];
   bool done = (info.phase == "done");
+  if (!done && millis() - s_aiDetailAt >= 4000) {
+    s_aiDetailAt = millis();
+    aiMonitorRequestDetail(info.id, true);
+  }
   aiSetLabel(aiDetailKind, done ? "RESUMEN" : "SESION", done ? C_ACCENT : C_MUTED);
 
   const char* stateText = "EN REPOSO";
@@ -1435,21 +1535,27 @@ static void aiUpdateDetailModal() {
     stats += aiTokensText(info.tokens);
     stats += " tok";
   }
+  if (info.tokPerSec > 0.0f) {
+    if (stats.length()) stats += "  ";
+    stats += aiRateText(info.tokPerSec);
+  }
   aiSetLabel(aiDetailStats, stats.length() ? stats : "Sin datos de la tarea", C_MUTED);
 
   bool ready = aiMonitorDetailReady(info.id);
   String kind = ready ? aiMonitorDetailKind() : info.previewKind;
   String text = ready ? aiMonitorDetailText() : info.preview;
+  if (!ready) text.replace("#", "##");
   if (!text.length()) text = "Sin detalle reciente.";
   aiSetLabel(aiDetailTag, aiPreviewName(kind, done), aiPreviewColor(kind));
-  aiSetLabel(aiDetailText, text, C_TEXT);
+  aiSetDetailRich(text);
 }
 
 static void cbAiSessionDetail(lv_event_t*) {
   int selected = aiSelectedIndex();
   if (selected < 0) return;
   s_aiDetailId = s_ai.sessions[selected].id;
-  aiMonitorRequestDetail(s_aiDetailId);
+  s_aiDetailAt = millis();
+  aiMonitorRequestDetail(s_aiDetailId, true);
   aiUpdateDetailModal();
   if (aiDetailModal) {
     lv_obj_clear_flag(aiDetailModal, LV_OBJ_FLAG_HIDDEN);
@@ -1512,6 +1618,10 @@ static void cbAiOption(lv_event_t* e) {
   DynamicJsonDocument doc(256);
   if (field.type == "boolean") {
     doc[field.key] = (idx == 0);
+  } else if (field.type == "multiselect") {
+    if (idx < 0 || idx >= field.optionCount) return;
+    JsonArray arr = doc.createNestedArray(field.key);
+    arr.add(field.options[idx].value);
   } else {
     if (idx < 0 || idx >= field.optionCount) return;
     doc[field.key] = field.options[idx].value;
@@ -1549,7 +1659,10 @@ static void cbAiKbSend(lv_event_t*) {
   if (field.type == "number") doc[field.key] = text.toFloat();
   else if (field.type == "integer") doc[field.key] = text.toInt();
   else if (field.type == "boolean") doc[field.key] = (text == "true" || text == "1" || text == "si");
-  else doc[field.key] = text;
+  else if (field.type == "multiselect") {
+    JsonArray arr = doc.createNestedArray(field.key);
+    arr.add(text);
+  } else doc[field.key] = text;
   String answer;
   serializeJson(doc, answer);
   if (aiMonitorReplyForm(s_ai.form.id, answer)) {
@@ -1657,9 +1770,14 @@ static void buildAiTab(lv_obj_t* page) {
   aiPreview = mkLabel(aiPreviewBox, "Sin detalle reciente", &lv_font_montserrat_12, C_TEXT, 8, 17, 416, 26);
   lv_label_set_long_mode(aiPreview, LV_LABEL_LONG_DOT);
 
-  aiSessionStats = mkLabel(aiSessionCard, "", &lv_font_montserrat_12, C_MUTED, 12, 126, 366, 18);
+  aiSessionStats = mkLabel(aiSessionCard, "", &lv_font_montserrat_12, C_MUTED, 12, 126, 432, 18);
   lv_label_set_long_mode(aiSessionStats, LV_LABEL_LONG_DOT);
-  aiSessionMoreBtn = mkButton(aiSessionCard, "Ver", 388, 120, 56, 30, cbAiSessionDetail, nullptr);
+  aiSessionMoreBtn = mkButton(aiPreviewBox, "Ver", 380, 1, 44, 16, cbAiSessionDetail, nullptr);
+  if (aiSessionMoreBtn) {
+    lv_obj_t* moreLabel = lv_obj_get_child(aiSessionMoreBtn, 0);
+    if (moreLabel) lv_obj_set_style_text_font(moreLabel, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_radius(aiSessionMoreBtn, 7, 0);
+  }
   aiPaintButton(aiSessionMoreBtn, C_PANEL2, C_TEXT);
 
   aiActivityCard = aiMakeCard(aiScroll, 98, C_LINE);
@@ -1781,10 +1899,13 @@ static void buildAiTab(lv_obj_t* page) {
   lv_obj_set_style_pad_all(detailBox, 8, 0);
   lv_obj_set_scroll_dir(detailBox, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(detailBox, LV_SCROLLBAR_MODE_AUTO);
-  aiDetailText = lv_label_create(detailBox);
+  aiDetailText = lv_spangroup_create(detailBox);
   lv_obj_set_width(aiDetailText, 420);
-  lv_label_set_text(aiDetailText, "");
-  lv_label_set_long_mode(aiDetailText, LV_LABEL_LONG_WRAP);
+  lv_obj_set_height(aiDetailText, 2000);
+  lv_spangroup_set_mode(aiDetailText, LV_SPAN_MODE_BREAK);
+  lv_spangroup_set_overflow(aiDetailText, LV_SPAN_OVERFLOW_CLIP);
+  lv_spangroup_set_align(aiDetailText, LV_TEXT_ALIGN_LEFT);
+  lv_obj_set_style_pad_top(aiDetailText, 2, 0);
   lv_obj_set_style_text_font(aiDetailText, &lv_font_montserrat_12, 0);
   lv_obj_set_style_text_color(aiDetailText, lv_color_hex(C_TEXT), 0);
 
@@ -1912,7 +2033,7 @@ static void updateAiPage() {
   uint32_t statusColor = C_GREEN;
   if (!s_ai.configured) { statusText = "Sin configurar"; statusColor = C_RED; }
   else if (!s_ai.online) { statusText = "Sin conexion"; statusColor = C_RED; }
-  else if (!s_ai.opencode) { statusText = "Sin OpenCode"; statusColor = C_YELLOW; }
+  else if (!s_ai.opencode && !s_ai.claude) { statusText = "Sin OpenCode"; statusColor = C_YELLOW; }
   aiSetPill(aiStatusPill, aiStatus, statusText, statusColor);
 
   int selected = aiSelectedIndex();
@@ -1968,12 +2089,12 @@ static void updateAiPage() {
     } else if (!s_ai.online) {
       aiSetLabel(aiInfoTitle, "Sin conexion al puente", C_TEXT);
       aiSetLabel(aiInfoText, s_ai.error.length() ? s_ai.error : "Revisa la URL y que el puente este arrancado.", C_MUTED);
-    } else if (!s_ai.opencode) {
-      aiSetLabel(aiInfoTitle, "OpenCode no disponible", C_TEXT);
-      aiSetLabel(aiInfoText, "El puente responde, pero OpenCode no esta activo.", C_MUTED);
+    } else if (!s_ai.opencode && !s_ai.claude) {
+      aiSetLabel(aiInfoTitle, "OpenCode/Claude no disponible", C_TEXT);
+      aiSetLabel(aiInfoText, "El puente responde, pero no hay agentes activos.", C_MUTED);
     } else {
       aiSetLabel(aiInfoTitle, "Sin sesiones activas", C_TEXT);
-      aiSetLabel(aiInfoText, "Abre una sesion en OpenCode y se reflejara aqui.", C_MUTED);
+      aiSetLabel(aiInfoText, "Abre una sesion en OpenCode o Claude y se reflejara aqui.", C_MUTED);
     }
   } else {
     if (aiInfoCard) lv_obj_add_flag(aiInfoCard, LV_OBJ_FLAG_HIDDEN);
@@ -2031,6 +2152,10 @@ static void updateAiPage() {
       if (stats.length()) stats += "  ";
       stats += aiTokensText(info.tokens);
       stats += " tok";
+    }
+    if (info.tokPerSec > 0.0f) {
+      if (stats.length()) stats += "  ";
+      stats += aiRateText(info.tokPerSec);
     }
     if (agents.length()) {
       if (stats.length()) stats += "  ";
@@ -2181,6 +2306,15 @@ static void updateAiPage() {
 
   aiUpdateDetailModal();
 
+  if (s_ai.error.length() && s_ai.error != s_aiErrorShown) {
+    s_aiErrorShown = s_ai.error;
+    String msg = String("IA: ") + s_ai.error;
+    if (msg.length() > 80) msg = msg.substring(0, 77) + "...";
+    uiToast(msg.c_str());
+  } else if (!s_ai.error.length()) {
+    s_aiErrorShown = "";
+  }
+
   bool listOpen = aiModal && !lv_obj_has_flag(aiModal, LV_OBJ_FLAG_HIDDEN);
   bool reqOpen = aiReqModal && !lv_obj_has_flag(aiReqModal, LV_OBJ_FLAG_HIDDEN);
   if (listOpen && !reqOpen) aiShowSessionList(false);
@@ -2259,6 +2393,8 @@ static void aiResetObjects() {
   s_ai.eventCount = 0;
   for (int i = 0; i < AI_MAX_EVENTS; i++) s_ai.events[i] = AiEventInfo();
   s_ai.lastEvent = "";
+  s_aiDetailAt = 0;
+  s_aiDetailShown = "";
   aiReqModal = nullptr;
   aiReqKind = nullptr;
   aiReqSession = nullptr;
@@ -2304,8 +2440,8 @@ static void dockSetActive(int n) {
 static void buildDock() {
   lv_obj_t* dock = mkPanel(scrMain, 12, 420, 456, 52, C_PANEL, 16);
   lv_obj_set_style_bg_opa(dock, LV_OPA_90, 0);
-  const char* icons[5] = {LV_SYMBOL_TINT, "$", LV_SYMBOL_IMAGE, LV_SYMBOL_SETTINGS, LV_SYMBOL_LIST};
-  const char* labels[5] = {"Clima", "Cripto", "Imagenes", "Ajustes", "IA"};
+  const char* icons[5] = {LV_SYMBOL_TINT, "$", LV_SYMBOL_IMAGE, LV_SYMBOL_LIST, LV_SYMBOL_SETTINGS};
+  const char* labels[5] = {"Clima", "Cripto", "Imagenes", "IA", "Ajustes"};
   for (int i = 0; i < 5; i++) {
     lv_obj_t* b = lv_btn_create(dock);
     dockBtn[i] = b;
@@ -2325,7 +2461,7 @@ static void buildDock() {
     lv_obj_set_style_text_font(dockText[i], &lv_font_montserrat_12, 0);
     lv_obj_align(dockText[i], LV_ALIGN_BOTTOM_MID, 0, -3);
     lv_obj_add_event_cb(b, cbDock, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-    if (i == 4) {
+    if (i == 3) {
       aiBadge = lv_obj_create(b);
       lv_obj_set_size(aiBadge, 8, 8);
       lv_obj_set_pos(aiBadge, 74, 3);
@@ -2422,7 +2558,7 @@ static void buildMainScreen() {
   pageImages = lv_obj_create(content);
   pageSettings = lv_obj_create(content);
   pageAi = lv_obj_create(content);
-  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageSettings, pageAi};
+  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageAi, pageSettings};
   for (int i = 0; i < 5; i++) {
     lv_obj_set_pos(pages[i], 0, 0);
     lv_obj_set_size(pages[i], 480, 380);
@@ -3104,8 +3240,8 @@ static void showPage(int n, bool fromRotation) {
   if (n > 4) n = 4;
   if (n != 1) s_detailIndex = -1;
   s_curTab = n;
-  aiMonitorSetActive(n == 4);
-  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageSettings, pageAi};
+  aiMonitorSetActive(n == 3);
+  lv_obj_t* pages[5] = {pageWeather, pageCrypto, pageImages, pageAi, pageSettings};
   for (int i = 0; i < 5; i++) {
     if (!pages[i]) continue;
     if (i == n) lv_obj_clear_flag(pages[i], LV_OBJ_FLAG_HIDDEN);
@@ -3124,8 +3260,8 @@ static void showPage(int n, bool fromRotation) {
   }
   if (!fromRotation) s_screenAt = millis();
   if (n == 1) updateCrypto();
-  if (n == 3) updateSettings();
-  if (n == 4) {
+  if (n == 4) updateSettings();
+  if (n == 3) {
     if (!s_aiBuilt) {
       buildAiTab(pageAi);
       s_aiBuilt = true;
@@ -3239,7 +3375,7 @@ void uiLoop() {
   }
 
   static uint32_t lastSettings = 0;
-  if (s_curTab == 3 && millis() - lastSettings >= 2000) {
+  if (s_curTab == 4 && millis() - lastSettings >= 2000) {
     lastSettings = millis();
     updateSettings();
   }
@@ -3301,7 +3437,7 @@ void uiLoop() {
       aiMonitorCopy(s_ai);
       updateAiPage();
       uiSetAiBadge(s_ai.pendingCount > 0);
-      if (s_ai.pendingCount > 0 && s_aiPendingSeen == 0 && s_curTab != 4 &&
+      if (s_ai.pendingCount > 0 && s_aiPendingSeen == 0 && s_curTab != 3 &&
           s_ai.configured && s_ai.online) {
         uiToast("IA: solicitud pendiente");
       }

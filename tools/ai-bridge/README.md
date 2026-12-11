@@ -12,6 +12,7 @@ Puente local entre **OpenCode** y la pestana **IA** del MiPanel.
 
 - Python 3.10 o superior.
 - OpenCode en ejecucion en el mismo PC (la CLI `opencode-cli` se detecta sola).
+- Claude Code instalado si se quiere monitorizar Claude.
 - El panel y el PC en la misma red local.
 
 ## Configuracion
@@ -76,12 +77,13 @@ Todas las rutas requieren la cabecera `X-MiPanel-Token`.
 
 | Metodo | Ruta | Descripcion |
 |---|---|---|
-| GET | `/health` | Estado del puente y de OpenCode |
+| GET | `/health` | Estado del puente y de OpenCode/Claude |
 | GET | `/state` | Sesiones, fase, preview, tokens, agentes y pendiente |
 | GET | `/pending` | Solo el contador y el primer pendiente (badge) |
 | GET | `/detail?session=<id>` | Respuesta/pensamiento completo de una sesion |
 | POST | `/permission` | `{ "id": "...", "decision": "once\|always\|reject" }` |
 | POST | `/form` | `{ "id": "...", "answer": { ... } }` |
+| POST | `/claude/hook` | evento interno de los hooks de Claude Code |
 
 Prueba manual:
 
@@ -120,9 +122,40 @@ reiniciar las solicitudes pendientes.
 
 ## Claude Code
 
-La primera fase integra solo OpenCode. Mas adelante se pueden anadir hooks
-HTTP de Claude (`PermissionRequest` y `PreToolUse` sobre `AskUserQuestion`)
-sobre el mismo puente, sin cambiar la UI del panel.
+Claude Code se integra con los hooks locales del puente. El instalador mergea
+los hooks en `~/.claude/settings.json` sin tocar el resto de la configuracion:
+
+```bash
+cd tools/ai-bridge
+python3 install_claude_hooks.py
+```
+
+Deja un respaldo `settings.json.mipanel.bak`. Para quitarlos:
+
+```bash
+python3 install_claude_hooks.py --remove
+```
+
+`claude_hook.py` reenvia estos eventos al puente:
+
+- `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`
+- `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`
+- `Notification`, `PreCompact`, `SubagentStop`
+
+Las sesiones de Claude aparecen mezcladas con las de OpenCode en el panel.
+El detalle y los tokens se leen del transcript local de Claude.
+
+Permisos y preguntas:
+
+- `PermissionRequest` espera la decision del panel (Permitir/Denegar). El boton
+  **Siempre** no se muestra para Claude.
+- `AskUserQuestion` se responde desde el panel cuando hay **una** pregunta con
+  opciones. Si hay varias preguntas, Claude muestra su dialogo normal.
+- Si el panel no responde en `claude_wait_ms` (90 s por defecto), el hook no
+  emite decision y Claude vuelve a su dialogo normal.
+
+El comando del hook usa la ruta absoluta del repositorio. Si mueves el
+proyecto, vuelve a ejecutar el instalador.
 
 ## Problemas comunes
 

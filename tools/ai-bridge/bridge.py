@@ -20,12 +20,14 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
+import uuid
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 DEFAULTS = {
     "bind": "0.0.0.0",
@@ -40,6 +42,7 @@ DEFAULTS = {
     "message_refresh_ms": 4000,
     "message_idle_refresh_ms": 20000,
     "http_timeout_ms": 8000,
+    "claude_wait_ms": 90000,
     "max_sessions": 5,
     "max_text": 160,
 }
@@ -53,13 +56,206 @@ def log(msg: str) -> None:
     print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+def ascii_text(value) -> str:
+    if value is None:
+        return ""
+    text = unicodedata.normalize("NFKD", str(value))
+    return text.encode("ascii", "ignore").decode("ascii")
+
+
 def short(value, limit: int = 160) -> str:
     if value is None:
         return ""
-    text = str(value).replace("\r", " ").replace("\n", " ").strip()
+    text = ascii_text(value).replace("\r", " ").replace("\n", " ").strip()
     if len(text) <= limit:
         return text
     return text[: max(0, limit - 3)] + "..."
+
+
+# Colores elegidos para que se lean tanto en tema oscuro como claro.
+LVGL_HEAD_COLOR = "0EA5E9"
+LVGL_BOLD_COLOR = "0EA5E9"
+LVGL_CODE_COLOR = "D97706"
+LVGL_LINK_COLOR = "2563EB"
+LVGL_MUTED_COLOR = "64748B"
+
+_INLINE_RE = re.compile(
+    r"(`[^`\n]+`"
+    r"|!\[[^\]\n]*\]\([^)\n]*\)"
+    r"|\[[^\]\n]+\]\([^)\n]*\)"
+    r"|\*\*[^*\n]+\*\*"
+    r"|(?<!\w)__[^_\n]+__(?!\w)"
+    r"|~~[^~\n]+~~"
+    r"|(?<!\w)\*[^*\n]+\*(?!\w)"
+    r"|(?<!\w)_[^_\n]+_(?!\w)"
+    r"|<https?://[^>\s]+>)"
+)
+_LINK_RE = re.compile(r"^(!?)\[([^\]]*)\]\(([^)]*)\)$")
+
+
+def lvgl_escape_text(value) -> str:
+    """Escapa el caracter de comando de color de LVGL."""
+    return ascii_text(value).replace("#", "##")
+
+
+def _lvgl_escape(text: str) -> str:
+    return text.replace("#", "##")
+
+
+def _lvgl_color(text: str, color: str) -> str:
+    if not text:
+        return ""
+    return f"#{color} {_lvgl_escape(text)}#"
+
+
+def _strip_md(text: str) -> str:
+    text = re.sub(r"`([^`\n]*)`", r"\1", text)
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"(?<!\w)__([^_\n]+)__(?!\w)", r"\1", text)
+    text = re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text)
+    text = re.sub(r"~~([^~\n]+)~~", r"\1", text)
+    text = re.sub(r"(?<!\w)\*([^*\n]+)\*(?!\w)", r"\1", text)
+    text = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"\1", text)
+    return text
+
+
+def _inline_markdown(text: str) -> str:
+    out: list[str] = []
+    pos = 0
+    for match in _INLINE_RE.finditer(text):
+        out.append(_lvgl_escape(text[pos:match.start()]))
+        token = match.group(0)
+        if token.startswith("`") and token.endswith("`") and len(token) >= 2:
+            out.append(_lvgl_color(token[1:-1], LVGL_CODE_COLOR))
+        elif token.startswith("![") or token.startswith("["):
+            link = _LINK_RE.match(token)
+            if link:
+                image, label, url = link.groups()
+                label = _strip_md(label).strip()
+                url = url.strip()
+                shown = label or url
+                if label and url and label != url:
+                    shown = f"{label} ({url})"
+                if image:
+                    shown = "Imagen: " + shown
+                out.append(_lvgl_color(shown, LVGL_LINK_COLOR))
+            else:
+                out.append(_lvgl_escape(token))
+        elif token.startswith("**") and token.endswith("**"):
+            out.append(_lvgl_color(_strip_md(token[2:-2]).strip(), LVGL_BOLD_COLOR))
+        elif token.startswith("__") and token.endswith("__"):
+            out.append(_lvgl_color(_strip_md(token[2:-2]).strip(), LVGL_BOLD_COLOR))
+        elif token.startswith("~~") and token.endswith("~~"):
+            out.append(_lvgl_escape(_strip_md(token[2:-2])))
+        elif token.startswith("<http"):
+            out.append(_lvgl_color(token[1:-1], LVGL_LINK_COLOR))
+        elif token.startswith("*") and token.endswith("*"):
+            out.append(_lvgl_escape(_strip_md(token[1:-1])))
+        elif token.startswith("_") and token.endswith("_"):
+            out.append(_lvgl_escape(_strip_md(token[1:-1])))
+        else:
+            out.append(_lvgl_escape(token))
+        pos = match.end()
+    out.append(_lvgl_escape(text[pos:]))
+    return "".join(out)
+
+
+def markdown_to_lvgl(value, limit: int = 4096) -> str:
+    """Convierte Markdown a texto con etiquetas de color de LVGL.
+
+    El panel lo convierte en spans: los bloques de codigo se agrupan en un solo
+    span con sus saltos de linea dentro para que LVGL no los colapse.
+    """
+    text = ascii_text(value or "")
+    text = text.replace("\r\n", "\n").replace("\r", "\n").expandtabs(4)
+    lines = text.split("\n")
+    out: list[str] = []
+    in_code = False
+    code_lines: list[str] = []
+    for raw in lines:
+        line = raw.rstrip()
+        stripped = line.lstrip()
+        fence = re.match(r"^(```+|~~~+)", stripped)
+        if fence:
+            if not in_code:
+                in_code = True
+                code_lines = []
+            else:
+                in_code = False
+                if code_lines:
+                    out.append(_lvgl_color("\n".join(code_lines), LVGL_CODE_COLOR))
+                code_lines = []
+                out.append("")
+            continue
+        if in_code:
+            code_lines.append(line)
+            continue
+        if not stripped:
+            out.append("")
+            continue
+
+        line = re.sub(r"<!--.*?-->", "", line)
+        line = re.sub(r"</?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?>", "", line)
+
+        if re.match(r"^\s*([-*_])(?:\s*\1){2,}\s*$", line):
+            out.append(_lvgl_color("-----", LVGL_MUTED_COLOR))
+            continue
+
+        heading = re.match(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$", line)
+        if heading:
+            content = _strip_md(heading.group(2)).strip()
+            if content:
+                out.append(_lvgl_color(content.upper(), LVGL_HEAD_COLOR))
+            continue
+
+        quote = re.match(r"^\s*>\s?(.*)$", line)
+        if quote:
+            out.append("> " + _inline_markdown(quote.group(1)))
+            continue
+
+        if ("|" in line and
+                re.match(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$", line)):
+            out.append(_lvgl_color("-----", LVGL_MUTED_COLOR))
+            continue
+
+        if stripped.startswith("|") or (stripped.count("|") >= 2 and stripped.endswith("|")):
+            cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+            out.append(_inline_markdown(" | ".join(cells)))
+            continue
+
+        item = re.match(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$", line)
+        if item:
+            indent, marker, content = item.groups()
+            marker = "-" if marker in ("-", "*", "+") else marker
+            out.append(indent + marker + " " + _inline_markdown(content))
+            continue
+
+        out.append(_inline_markdown(line))
+
+    if in_code and code_lines:
+        out.append(_lvgl_color("\n".join(code_lines), LVGL_CODE_COLOR))
+
+    collapsed: list[str] = []
+    for line in out:
+        if line == "" and collapsed and collapsed[-1] == "":
+            continue
+        collapsed.append(line)
+    while collapsed and collapsed[0] == "":
+        collapsed.pop(0)
+    while collapsed and collapsed[-1] == "":
+        collapsed.pop()
+
+    kept: list[str] = []
+    total = 0
+    for line in collapsed:
+        if total + len(line) + 1 > limit:
+            kept.append("...")
+            break
+        kept.append(line)
+        total += len(line) + 1
+    return "\n".join(kept)
+
 
 
 def first(data: dict, *keys):
@@ -72,7 +268,8 @@ def first(data: dict, *keys):
 def token_total(tokens) -> int:
     if not isinstance(tokens, dict):
         return 0
-    return int(tokens.get("input") or 0) + int(tokens.get("output") or 0)
+    return (int(tokens.get("input") or 0) + int(tokens.get("output") or 0) +
+            int(tokens.get("reasoning") or 0))
 
 
 def risk_level(action, resources, message: str = "") -> str:
@@ -210,6 +407,87 @@ def format_tool(tool, payload) -> str:
     return name
 
 
+def claude_timestamp(value) -> float:
+    if not value:
+        return 0.0
+    try:
+        text = str(value).replace("Z", "+00:00")
+        return datetime.fromisoformat(text).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def claude_content_text(message: dict) -> tuple[str, str]:
+    """Devuelve (texto visible, pensamiento) de un mensaje de Claude."""
+    if not isinstance(message, dict):
+        return "", ""
+    content = message.get("content")
+    if isinstance(content, str):
+        return content.strip(), ""
+    texts: list[str] = []
+    thoughts: list[str] = []
+    tools: list[str] = []
+    if isinstance(content, list):
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            ptype = part.get("type")
+            if ptype == "text":
+                text = str(part.get("text") or "").strip()
+                if text:
+                    texts.append(text)
+            elif ptype == "thinking":
+                text = str(part.get("thinking") or part.get("text") or "").strip()
+                if text:
+                    thoughts.append(text)
+            elif ptype == "tool_use":
+                tools.append(format_tool(part.get("name"), part.get("input") or {}))
+    if texts:
+        return "\n\n".join(texts), "\n\n".join(thoughts)
+    if thoughts:
+        return "\n\n".join(thoughts), ""
+    if tools:
+        return tools[-1], ""
+    return "", ""
+
+
+def claude_usage_tokens(usage) -> int:
+    if not isinstance(usage, dict):
+        return 0
+    return (int(usage.get("input_tokens") or 0) +
+            int(usage.get("output_tokens") or 0) +
+            int(usage.get("cache_creation_input_tokens") or 0))
+
+
+def read_jsonl_tail(path: str, max_bytes: int = 524288) -> list[dict]:
+    start = 0
+    data = b""
+    try:
+        file_path = Path(path)
+        if not file_path.exists():
+            return []
+        with file_path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            start = max(0, size - max_bytes)
+            handle.seek(start)
+            data = handle.read()
+    except OSError:
+        return []
+    lines = data.splitlines()
+    if start > 0 and lines:
+        lines = lines[1:]
+    items: list[dict] = []
+    for raw in lines:
+        try:
+            value = json.loads(raw.decode("utf-8", "replace"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if isinstance(value, dict):
+            items.append(value)
+    return items
+
+
 class Bridge:
     def __init__(self, config: dict, base_dir: Path):
         self.cfg = config
@@ -267,9 +545,11 @@ class Bridge:
                 "detail": "",
                 "detailKind": "",
                 "tokensTotal": 0,
-                "taskTokenStart": None,
                 "taskTokens": 0,
+                "tokensPerSec": 0.0,
                 "taskStartedAt": 0.0,
+                "messageStats": {},
+                "messageStatsKey": 0.0,
                 "taskElapsed": 0,
                 "outcome": "",
                 "messagesAt": 0.0,
@@ -278,6 +558,354 @@ class Bridge:
         elif title and not session.get("title"):
             session["title"] = title
         return session
+
+    def ensure_claude_session(self, sid: str, event: dict) -> dict:
+        key = "claude:" + sid
+        cwd = str(event.get("cwd") or "").strip()
+        project = short(Path(cwd.rstrip("\\/")).name if cwd else "Claude Code", 40)
+        with self.lock:
+            session = self.sessions.get(key)
+            if session is None:
+                session = {
+                    "id": key,
+                    "title": project or "Claude Code",
+                    "status": "idle",
+                    "agent": "claude",
+                    "model": "",
+                    "task": "",
+                    "taskSince": 0.0,
+                    "lastEvent": "",
+                    "lastEventAt": 0.0,
+                    "project": project,
+                    "phase": "waiting",
+                    "preview": "",
+                    "previewKind": "text",
+                    "agents": "claude",
+                    "detail": "",
+                    "detailKind": "text",
+                    "tokensTotal": 0,
+                    "taskTokens": 0,
+                    "tokensPerSec": 0.0,
+                    "taskStartedAt": 0.0,
+                    "taskElapsed": 0,
+                    "outcome": "",
+                    "messagesAt": 0.0,
+                    "transcriptAt": 0.0,
+                    "source": "claude",
+                    "claudeSessionID": sid,
+                    "transcript": str(event.get("transcript_path") or ""),
+                }
+                self.sessions[key] = session
+            if event.get("transcript_path"):
+                session["transcript"] = str(event["transcript_path"])
+            if cwd:
+                session["project"] = project
+            self.touch()
+            return session
+
+    def refresh_claude_transcript(self, session: dict, force: bool = False) -> None:
+        path = str(session.get("transcript") or "").strip()
+        if not path:
+            return
+        current = now()
+        if not force and current - float(session.get("transcriptAt") or 0.0) < 2.0:
+            return
+        items = read_jsonl_tail(path)
+        if not items:
+            session["transcriptAt"] = current
+            return
+
+        custom_title = ""
+        first_prompt = ""
+        last_model = ""
+        last_assistant: dict | None = None
+        last_assistant_at = 0.0
+        last_user_index = -1
+        last_user_at = 0.0
+        last_at = 0.0
+        total_tokens = 0
+        task_tokens = 0
+
+        for index, item in enumerate(items):
+            itype = item.get("type")
+            ts = claude_timestamp(item.get("timestamp"))
+            if ts:
+                last_at = max(last_at, ts)
+            if itype in ("custom-title", "agent-name"):
+                title = item.get("customTitle") or item.get("agentName")
+                if title:
+                    custom_title = str(title).strip()
+            elif itype == "user":
+                msg = item.get("message") if isinstance(item.get("message"), dict) else {}
+                text, _ = claude_content_text(msg)
+                if text and not text.startswith("<") and not first_prompt:
+                    first_prompt = text
+                if not item.get("isSidechain"):
+                    last_user_index = index
+                    if ts:
+                        last_user_at = ts
+            elif itype == "assistant":
+                msg = item.get("message") if isinstance(item.get("message"), dict) else {}
+                model = msg.get("model")
+                if model:
+                    last_model = str(model)
+                usage = claude_usage_tokens(msg.get("usage"))
+                total_tokens += usage
+                last_assistant = item
+                if ts:
+                    last_assistant_at = ts
+                if index > last_user_index:
+                    task_tokens += usage
+
+        detail = ""
+        detail_kind = "text"
+        if last_assistant:
+            msg = last_assistant.get("message") if isinstance(last_assistant.get("message"), dict) else {}
+            text, thought = claude_content_text(msg)
+            if text:
+                detail = text
+                detail_kind = "answer" if session.get("status") == "idle" else "text"
+            elif thought:
+                detail = thought
+                detail_kind = "think"
+            else:
+                content = msg.get("content") if isinstance(msg.get("content"), list) else []
+                tools = [format_tool(part.get("name"), part.get("input") or {})
+                         for part in content
+                         if isinstance(part, dict) and part.get("type") == "tool_use"]
+                if tools:
+                    detail = tools[-1]
+                    detail_kind = "tool"
+
+        with self.lock:
+            if self.sessions.get(session.get("id")) is not session:
+                return
+            if custom_title:
+                session["title"] = short(custom_title, 60)
+            elif first_prompt:
+                session["title"] = short(first_prompt, 60)
+            if last_model:
+                session["model"] = short(last_model, 40)
+                session["agent"] = "claude"
+                session["agents"] = "claude"
+            if total_tokens:
+                session["tokensTotal"] = total_tokens
+            if task_tokens or last_user_index >= 0:
+                session["taskTokens"] = task_tokens
+            if detail:
+                start = float(session.get("taskStartedAt") or 0.0)
+                if not start or last_assistant_at >= start - 1.0:
+                    session["detail"] = ascii_text(detail)[:8192]
+                    session["detailKind"] = detail_kind
+                    session["preview"] = short(detail, 180)
+                    session["previewKind"] = detail_kind
+                    if session.get("status") == "running" and session.get("phase") not in ("executing", "tool", "waiting"):
+                        session["phase"] = "responding"
+                    elif session.get("status") == "idle" and session.get("phase") in ("thinking", "responding", "executing", "tool"):
+                        session["phase"] = "done"
+            start = float(session.get("taskStartedAt") or 0.0) or last_user_at
+            if start:
+                session["taskElapsed"] = int(max(0, current - start))
+            if last_at:
+                session["lastEventAt"] = max(float(session.get("lastEventAt") or 0.0), last_at)
+            session["transcriptAt"] = current
+            self.touch()
+
+    def update_claude_session(self, session: dict, event: dict, hook: str) -> None:
+        now_ts = now()
+        tool = str(event.get("tool_name") or "").strip()
+        tool_input = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        with self.lock:
+            session["status"] = "running"
+            session["lastEventAt"] = now_ts
+            if hook == "SessionStart":
+                session["status"] = "idle"
+                session["phase"] = "waiting"
+                session["lastEvent"] = "Sesion iniciada"
+                session["preview"] = "Sesion iniciada"
+                session["previewKind"] = "text"
+            elif hook == "UserPromptSubmit":
+                prompt = str(event.get("prompt") or "").strip()
+                session["phase"] = "thinking"
+                session["task"] = short(prompt, 120)
+                session["taskSince"] = now_ts
+                session["taskStartedAt"] = now_ts
+                session["taskElapsed"] = 0
+                session["taskTokens"] = 0
+                session["tokensPerSec"] = 0.0
+                session["outcome"] = ""
+                session["lastEvent"] = "Prompt enviado"
+                session["preview"] = short(prompt or "Prompt enviado", 180)
+                session["previewKind"] = "text"
+                session["detail"] = ascii_text(prompt)[:8192]
+                session["detailKind"] = "text"
+                self.set_event("Prompt enviado")
+            elif hook == "PreToolUse":
+                formatted = format_tool(tool, tool_input)
+                session["phase"] = "waiting" if tool == "AskUserQuestion" else "executing"
+                session["task"] = formatted
+                if not session.get("taskSince"):
+                    session["taskSince"] = now_ts
+                if not session.get("taskStartedAt"):
+                    session["taskStartedAt"] = now_ts
+                session["lastEvent"] = "Herramienta " + short(tool or "claude", 40)
+                session["preview"] = formatted
+                session["previewKind"] = "tool"
+                session["detail"] = ascii_text(formatted)[:8192]
+                session["detailKind"] = "tool"
+                self.set_event("Herramienta " + short(tool or "claude", 40))
+            elif hook == "PermissionRequest":
+                formatted = format_tool(tool, tool_input)
+                session["phase"] = "waiting"
+                session["lastEvent"] = "Permiso pendiente"
+                session["preview"] = formatted
+                session["previewKind"] = "tool"
+                session["detail"] = ascii_text(formatted)[:8192]
+                session["detailKind"] = "tool"
+            elif hook == "PostToolUse":
+                session["phase"] = "responding"
+                session["lastEvent"] = "Herramienta completada"
+                self.set_event("Herramienta completada")
+            elif hook == "PostToolUseFailure":
+                session["phase"] = "thinking"
+                session["lastEvent"] = "Herramienta fallida"
+                self.set_event("Herramienta fallida")
+            elif hook == "Stop":
+                session["status"] = "idle"
+                session["phase"] = "done"
+                session["outcome"] = "succeeded"
+                session["task"] = ""
+                session["lastEvent"] = "Respuesta completada"
+                self.set_event("Respuesta completada")
+            elif hook == "SessionEnd":
+                session["status"] = "idle"
+                session["phase"] = "done"
+                session["lastEvent"] = "Sesion finalizada"
+            elif hook == "Notification":
+                message = str(event.get("message") or "Notificacion de Claude").strip()
+                session["lastEvent"] = short(message, 120)
+                if "permission" in message.lower() or "approval" in message.lower():
+                    session["phase"] = "waiting"
+            elif hook == "PreCompact":
+                session["lastEvent"] = "Compactando contexto"
+            elif hook == "SubagentStop":
+                session["lastEvent"] = "Subagente completado"
+            self.touch()
+
+    def wait_claude_permission(self, session: dict, event: dict) -> dict:
+        tool = str(event.get("tool_name") or "claude").strip()
+        tool_input = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        formatted = format_tool(tool, tool_input)
+        rid = "clperm_" + uuid.uuid4().hex[:12]
+        waiter = threading.Event()
+        item = {
+            "kind": "permission",
+            "id": rid,
+            "sessionID": session.get("id"),
+            "created": now(),
+            "action": short(tool or "permiso", 80),
+            "resources": [formatted],
+            "message": "Permiso solicitado por Claude Code",
+            "source": "claude",
+            "canAlways": False,
+            "waiter": waiter,
+            "decision": "",
+        }
+        with self.lock:
+            self.permissions[rid] = item
+            self.set_event("Permiso pendiente")
+            self.touch()
+        waiter.wait(max(1.0, float(self.cfg.get("claude_wait_ms") or 90000) / 1000.0))
+        with self.lock:
+            self.permissions.pop(rid, None)
+            decision = str(item.get("decision") or "")
+            self.touch()
+        if decision == "allow":
+            return {"ok": True, "action": "allow"}
+        if decision == "deny":
+            return {"ok": True, "action": "deny"}
+        return {"ok": True, "action": "ask"}
+
+    def wait_claude_question(self, session: dict, event: dict) -> dict:
+        tool_input = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        questions = tool_input.get("questions") if isinstance(tool_input.get("questions"), list) else []
+        if len(questions) != 1 or not isinstance(questions[0], dict):
+            return {"ok": True, "action": "ask"}
+        question = questions[0]
+        question_text = str(question.get("question") or question.get("header") or "Pregunta").strip()
+        multi = bool(question.get("multiSelect"))
+        options = []
+        for option in (question.get("options") or []):
+            if not isinstance(option, dict):
+                continue
+            label = str(option.get("label") or option.get("value") or "").strip()
+            if label:
+                options.append({"value": label, "label": label})
+        fid = "clq_" + uuid.uuid4().hex[:12]
+        waiter = threading.Event()
+        item = {
+            "kind": "form",
+            "id": fid,
+            "sessionID": session.get("id"),
+            "created": now(),
+            "title": short(question.get("header") or "Pregunta de Claude", 80),
+            "fields": [{
+                "key": "q0",
+                "title": short(question_text, 180),
+                "description": "",
+                "type": "multiselect" if multi else "string",
+                "required": True,
+                "placeholder": "",
+                "default": None,
+                "custom": True,
+                "options": options[:4],
+            }],
+            "source": "claude",
+            "questionText": question_text,
+            "multi": multi,
+            "waiter": waiter,
+            "answers": {},
+        }
+        with self.lock:
+            self.forms[fid] = item
+            self.set_event("Pregunta pendiente")
+            self.touch()
+        waiter.wait(max(1.0, float(self.cfg.get("claude_wait_ms") or 90000) / 1000.0))
+        with self.lock:
+            self.forms.pop(fid, None)
+            answers = item.get("answers") if isinstance(item.get("answers"), dict) else {}
+            self.touch()
+        if not answers:
+            return {"ok": True, "action": "ask"}
+        value = answers.get("q0")
+        if multi:
+            if isinstance(value, list):
+                selected = [str(v) for v in value]
+            else:
+                selected = [str(value)] if value is not None else []
+            answer_value = selected
+        else:
+            answer_value = str(value if value is not None else "")
+        return {"ok": True, "action": "answer", "answers": {question_text: answer_value}}
+
+    def handle_claude_hook(self, event: dict, wait: bool = True):
+        if not isinstance(event, dict):
+            return 400, {"ok": False, "error": "evento invalido"}
+        hook = str(event.get("hook_event_name") or event.get("hookEventName") or "").strip()
+        sid = str(event.get("session_id") or event.get("sessionId") or "").strip()
+        if not hook or not sid:
+            return 400, {"ok": False, "error": "faltan hook_event_name o session_id"}
+        session = self.ensure_claude_session(sid, event)
+        self.update_claude_session(session, event, hook)
+        self.refresh_claude_transcript(session, force=True)
+        if wait and hook == "PermissionRequest":
+            tool = str(event.get("tool_name") or "")
+            if tool == "AskUserQuestion":
+                return 200, {"ok": True, "action": "ask"}
+            return 200, self.wait_claude_permission(session, event)
+        if wait and hook == "PreToolUse" and str(event.get("tool_name") or "") == "AskUserQuestion":
+            return 200, self.wait_claude_question(session, event)
+        return 200, {"ok": True, "action": "ask"}
 
     def update_session_from_event(self, sid: str, data: dict) -> dict:
         session = self.ensure_session(sid)
@@ -307,9 +935,6 @@ class Bridge:
     def apply_session_meta(self, session: dict, item: dict, current: float) -> None:
         tokens = token_total(item.get("tokens"))
         session["tokensTotal"] = tokens
-        if session.get("taskTokenStart") is None:
-            session["taskTokenStart"] = tokens
-        session["taskTokens"] = max(0, tokens - int(session.get("taskTokenStart") or 0))
 
         outcome = str(item.get("outcome") or "")
         if outcome:
@@ -323,6 +948,8 @@ class Bridge:
         time_info = item.get("time") if isinstance(item.get("time"), dict) else {}
         busy = time_info.get("busy") or 0
         idle = time_info.get("idle") or 0
+        if isinstance(busy, (int, float)) and busy:
+            session["taskStartedAt"] = float(busy) / 1000.0
         if session.get("status") == "running" and isinstance(busy, (int, float)) and busy:
             session["taskElapsed"] = int(max(0, current * 1000 - busy) / 1000)
         elif (isinstance(idle, (int, float)) and idle and
@@ -341,24 +968,80 @@ class Bridge:
         if not session.get("agents"):
             session["agents"] = session.get("agent") or ""
 
-    def refresh_messages(self, current: float) -> None:
+    def refresh_messages(self, current: float, force: bool = False) -> None:
         with self.lock:
             sessions = list(self.sessions.values())
         for session in sessions:
             sid = session.get("id")
             if not sid:
                 continue
-            interval = self.cfg["message_refresh_ms"] if session.get("status") == "running" else self.cfg["message_idle_refresh_ms"]
-            if current - float(session.get("messagesAt") or 0) < interval / 1000.0:
+            if session.get("source") == "claude":
                 continue
-            data, err = self.run_cli(["api", "get", f"/api/session/{sid}/message?limit=3"])
+            interval = self.cfg["message_refresh_ms"] if session.get("status") == "running" else self.cfg["message_idle_refresh_ms"]
+            if not force and current - float(session.get("messagesAt") or 0) < interval / 1000.0:
+                continue
+            task_start = float(session.get("taskStartedAt") or 0.0)
+            stats_key = round(task_start, 3)
+            stats = session.get("messageStats")
+            if not isinstance(stats, dict):
+                stats = {}
+                session["messageStats"] = stats
+            if round(float(session.get("messageStatsKey") or 0.0), 3) != stats_key:
+                stats.clear()
+                session["messageStatsKey"] = stats_key
+            # Al reiniciar el puente hay que reconstruir el acumulado de la
+            # tarea; luego basta con refrescar los ultimos mensajes.
+            limit = 100 if not stats else 3
+            data, err = self.run_cli(["api", "get", f"/api/session/{sid}/message?limit={limit}"])
             if err or not data:
                 continue
             items = data.get("data") if isinstance(data, dict) else data
             if not isinstance(items, list) or not items:
                 continue
 
-            latest = None
+            for message in items:
+                if not isinstance(message, dict) or message.get("type") != "assistant":
+                    continue
+                tokens = message.get("tokens")
+                if not isinstance(tokens, dict):
+                    continue
+                created = message_created(message) / 1000.0
+                if task_start and created and created < task_start - 1.0:
+                    continue
+                gen_tokens = int(tokens.get("output") or 0) + int(tokens.get("reasoning") or 0)
+                task_tokens_item = (int(tokens.get("input") or 0) +
+                                    int(tokens.get("output") or 0) +
+                                    int(tokens.get("reasoning") or 0))
+                # La tasa real de OpenCode mide solo el tiempo generando
+                # (reasoning/texto), no las esperas de herramientas.
+                duration_ms = 0.0
+                parts = message.get("content") if isinstance(message.get("content"), list) else []
+                for part in parts:
+                    if not isinstance(part, dict):
+                        continue
+                    if part.get("type") not in ("reasoning", "text"):
+                        continue
+                    part_time = part.get("time") if isinstance(part.get("time"), dict) else {}
+                    started = part_time.get("created")
+                    finished = part_time.get("completed")
+                    if (isinstance(started, (int, float)) and isinstance(finished, (int, float)) and
+                            finished > started):
+                        duration_ms += float(finished - started)
+                if duration_ms <= 0:
+                    gen_tokens = 0
+                key = str(message.get("id") or message_created(message))
+                stats[key] = {
+                    "tokens": task_tokens_item,
+                    "gen": gen_tokens,
+                    "ms": duration_ms,
+                }
+
+            task_tokens = sum(int(value.get("tokens") or 0) for value in stats.values())
+            gen_tokens = sum(int(value.get("gen") or 0) for value in stats.values())
+            gen_ms = sum(float(value.get("ms") or 0.0) for value in stats.values())
+            tokens_per_sec = (gen_tokens / (gen_ms / 1000.0)) if gen_ms > 0 else 0.0
+
+            assistant_items: list[dict] = []
             agents: list[str] = []
             for message in items:
                 if not isinstance(message, dict) or message.get("type") != "assistant":
@@ -366,10 +1049,11 @@ class Bridge:
                 agent = str(message.get("agent") or "").strip()
                 if agent and agent not in agents:
                     agents.append(agent)
-                if latest is None or message_created(message) >= message_created(latest):
-                    latest = message
-            if latest is None:
+                assistant_items.append(message)
+            if not assistant_items:
                 continue
+            assistant_items.sort(key=message_created, reverse=True)
+            latest = assistant_items[0]
 
             parts = latest.get("content") if isinstance(latest.get("content"), list) else []
             running_tool = None
@@ -398,6 +1082,37 @@ class Bridge:
                     state = part.get("state") if isinstance(part.get("state"), dict) else {}
                     if state.get("status") in ("running", "started", "pending"):
                         running_tool = part
+                        break
+
+            # Si el mensaje mas reciente no trae texto (por ejemplo, solo una
+            # herramienta), usa la ultima respuesta de texto anterior.
+            if not texts and not running_tool:
+                for message in assistant_items[1:]:
+                    prev_parts = message.get("content") if isinstance(message.get("content"), list) else []
+                    for part in prev_parts:
+                        if not isinstance(part, dict):
+                            continue
+                        if part.get("type") == "text":
+                            text = str(part.get("text") or "").strip()
+                            if text:
+                                texts.append(text)
+                    if texts:
+                        break
+            if not last_text:
+                for message in assistant_items[1:]:
+                    prev_parts = message.get("content") if isinstance(message.get("content"), list) else []
+                    for part in reversed(prev_parts):
+                        if isinstance(part, dict) and part.get("type") == "text" and not last_text:
+                            last_text = str(part.get("text") or "").strip()
+                    if last_text:
+                        break
+            if not last_reason:
+                for message in assistant_items[1:]:
+                    prev_parts = message.get("content") if isinstance(message.get("content"), list) else []
+                    for part in reversed(prev_parts):
+                        if isinstance(part, dict) and part.get("type") == "reasoning" and not last_reason:
+                            last_reason = str(part.get("text") or "").strip()
+                    if last_reason:
                         break
 
             phase = session.get("phase") or ""
@@ -438,7 +1153,7 @@ class Bridge:
                 detail = "\n\n".join(texts) if texts else last_reason
             if not detail:
                 detail = preview
-            detail = detail[:4096]
+            detail = ascii_text(detail)[:4096]
             agents_text = " + ".join(agents[:3]) if agents else (session.get("agent") or "")
 
             with self.lock:
@@ -451,6 +1166,8 @@ class Bridge:
                 session["detail"] = detail
                 session["detailKind"] = kind
                 session["agents"] = short(agents_text, 60)
+                session["taskTokens"] = task_tokens
+                session["tokensPerSec"] = round(tokens_per_sec, 1)
                 session["messagesAt"] = current
                 created = message_created(latest) / 1000.0
                 if created > float(session.get("lastEventAt") or 0):
@@ -592,7 +1309,15 @@ class Bridge:
             if etype in ("session.tool.success", "session.tool.failed"):
                 if sid:
                     session = self.update_session_from_event(sid, data)
-                    session["lastEvent"] = etype.replace("session.", "")
+                    done = "completada" if etype == "session.tool.success" else "fallida"
+                    task = str(session.get("task") or "").strip()
+                    name = str(first(data, "name", "tool", "toolName") or "").strip()
+                    if task:
+                        session["lastEvent"] = f"{task} ({done})"
+                    elif name:
+                        session["lastEvent"] = f"Herramienta {name} {done}"
+                    else:
+                        session["lastEvent"] = f"Herramienta {done}"
                     session["lastEventAt"] = now()
                     session["status"] = "running"
                 self.set_event("Herramienta completada" if etype == "session.tool.success" else "Herramienta fallida")
@@ -752,9 +1477,11 @@ class Bridge:
             for sid in active:
                 session = self.ensure_session(sid, self.titles.get(sid))
                 if session.get("status") != "running":
-                    session["taskTokenStart"] = session.get("tokensTotal") or 0
                     session["taskTokens"] = 0
-                    session["taskStartedAt"] = now()
+                    session["tokensPerSec"] = 0.0
+                    session["taskStartedAt"] = 0.0
+                    session["messageStats"] = {}
+                    session["messageStatsKey"] = 0.0
                     session["taskElapsed"] = 0
                     session["phase"] = "thinking"
                     session["preview"] = ""
@@ -772,13 +1499,10 @@ class Bridge:
                 if meta.get("model"):
                     session["model"] = meta["model"]
             for sid, session in list(self.sessions.items()):
+                if session.get("source") == "claude":
+                    continue
                 if sid not in active and session.get("status") == "running":
                     session["status"] = "idle"
-                    session["taskTokens"] = max(
-                        0,
-                        int(session.get("tokensTotal") or 0) -
-                        int(session.get("taskTokenStart") or 0),
-                    )
                     if session.get("phase") in ("", "thinking", "responding", "executing", "tool"):
                         session["phase"] = "done" if session.get("outcome") in ("succeeded", "failed") else "waiting"
             for sid, session in self.sessions.items():
@@ -803,7 +1527,7 @@ class Bridge:
                             self.add_permission(item)
             with self.lock:
                 for rid in list(self.permissions.keys()):
-                    if rid not in seen:
+                    if rid not in seen and self.permissions[rid].get("source") != "claude":
                         del self.permissions[rid]
                 self.opencode_online = True
 
@@ -832,7 +1556,7 @@ class Bridge:
                             self.add_form(item)
             with self.lock:
                 for fid in list(self.forms.keys()):
-                    if fid not in seen_forms:
+                    if fid not in seen_forms and self.forms[fid].get("source") != "claude":
                         del self.forms[fid]
 
         with self.lock:
@@ -883,7 +1607,7 @@ class Bridge:
                             item.get("message") or "",
                         )
                     },
-                    "canAlways": True,
+                    "canAlways": bool(item.get("canAlways", True)),
                 }
             fields = []
             for field in (item.get("fields") or [])[:3]:
@@ -921,6 +1645,7 @@ class Bridge:
                 last_event_at = session.get("lastEventAt") or 0
                 out_sessions.append({
                     "id": session.get("id"),
+                    "source": session.get("source") or "opencode",
                     "title": short(session.get("title") or session.get("id"), 60),
                     "status": session.get("status") or "idle",
                     "agent": short(session.get("agent") or "", 30),
@@ -937,6 +1662,7 @@ class Bridge:
                     "previewKind": session.get("previewKind") or "tool",
                     "agents": short(session.get("agents") or session.get("agent") or "", 60),
                     "tokens": int(session.get("taskTokens") or 0),
+                    "tokPerSec": round(float(session.get("tokensPerSec") or 0.0), 1),
                     "elapsed": int(session.get("taskElapsed") or 0),
                     "outcome": session.get("outcome") or "",
                 })
@@ -953,6 +1679,8 @@ class Bridge:
                     "version": VERSION,
                     "uptime": int(now() - self.started),
                     "opencode": self.opencode_online,
+                    "claude": sum(1 for item in self.sessions.values()
+                                  if item.get("source") == "claude"),
                     "updated": self.updated,
                     "error": short(self.last_cli_error, 160),
                 },
@@ -967,22 +1695,41 @@ class Bridge:
         return result
 
     def detail_snapshot(self, sid: str) -> dict:
+        # Fuerza un refresco del ultimo mensaje para que el detalle no vaya con
+        # el retraso del sondeo de fondo.
+        try:
+            self.refresh_messages(now(), force=True)
+        except Exception:
+            pass
+        with self.lock:
+            session = self.sessions.get(sid)
+        if session and session.get("source") == "claude":
+            try:
+                self.refresh_claude_transcript(session, force=True)
+            except Exception:
+                pass
         with self.lock:
             session = self.sessions.get(sid)
             if not session:
                 return {"ok": False, "error": "sesion no encontrada"}
             detail = str(session.get("detail") or session.get("preview") or
                          session.get("lastEvent") or session.get("task") or "")
+            kind = session.get("detailKind") or session.get("previewKind") or "text"
+            if kind == "tool":
+                text = lvgl_escape_text(detail)[:3600]
+            else:
+                text = markdown_to_lvgl(detail, 3600)
             return {
                 "ok": True,
                 "id": sid,
                 "title": short(session.get("title") or "", 60),
-                "kind": session.get("detailKind") or session.get("previewKind") or "text",
-                "text": detail[:4096],
+                "kind": kind,
+                "text": text,
                 "phase": session.get("phase") or "",
                 "project": short(session.get("project") or "", 40),
                 "agents": short(session.get("agents") or session.get("agent") or "", 60),
                 "tokens": int(session.get("taskTokens") or 0),
+                "tokPerSec": round(float(session.get("tokensPerSec") or 0.0), 1),
                 "elapsed": int(session.get("taskElapsed") or 0),
                 "outcome": session.get("outcome") or "",
             }
@@ -1008,6 +1755,8 @@ class Bridge:
                 "version": VERSION,
                 "uptime": int(now() - self.started),
                 "opencode": self.opencode_online,
+                "claude": sum(1 for item in self.sessions.values()
+                              if item.get("source") == "claude"),
                 "cli": self.cli or "",
                 "sessions": len(self.sessions),
                 "pending": len(self.permissions) + len(self.forms),
@@ -1024,6 +1773,16 @@ class Bridge:
             pending = self.permissions.get(rid)
         if not pending:
             return 404, {"ok": False, "error": "permiso pendiente no encontrado"}
+        if pending.get("source") == "claude":
+            allow = decision in ("once", "always")
+            with self.lock:
+                self.permissions.pop(rid, None)
+                pending["decision"] = "allow" if allow else "deny"
+                waiter = pending.get("waiter")
+                if isinstance(waiter, threading.Event):
+                    waiter.set()
+                self.touch()
+            return 200, {"ok": True}
         body = json.dumps({"decision": decision})
         _, err = self.run_cli([
             "api",
@@ -1032,6 +1791,17 @@ class Bridge:
             "--data",
             body,
         ])
+        # Algunas versiones nuevas de OpenCode cambiaron la clave del cuerpo
+        # de "decision" a "reply". Reintenta solo ante ese error de esquema.
+        if err and "Missing key" in err and "reply" in err:
+            body = json.dumps({"reply": decision})
+            _, err = self.run_cli([
+                "api",
+                "post",
+                f"/api/session/{pending['sessionID']}/permission/{rid}/reply",
+                "--data",
+                body,
+            ])
         if err:
             return 502, {"ok": False, "error": short(err, 200)}
         with self.lock:
@@ -1047,6 +1817,24 @@ class Bridge:
             pending = self.forms.get(fid)
         if not pending:
             return 404, {"ok": False, "error": "formulario pendiente no encontrado"}
+        answer = dict(answer)
+        # OpenCode espera un array para los campos multiselect. Acepta un
+        # valor suelto para no romper paneles antiguos.
+        for field in pending.get("fields") or []:
+            if not isinstance(field, dict) or field.get("type") != "multiselect":
+                continue
+            key = field.get("key")
+            if key in answer and not isinstance(answer[key], list):
+                answer[key] = [answer[key]]
+        if pending.get("source") == "claude":
+            with self.lock:
+                self.forms.pop(fid, None)
+                pending["answers"] = answer
+                waiter = pending.get("waiter")
+                if isinstance(waiter, threading.Event):
+                    waiter.set()
+                self.touch()
+            return 200, {"ok": True}
         body = json.dumps({"answer": answer}, ensure_ascii=False)
         _, err = self.run_cli([
             "api",
@@ -1219,7 +2007,12 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         bridge = self._bridge()
-        if path == "/permission":
+        if path == "/claude/hook":
+            event = body.get("event") if isinstance(body.get("event"), dict) else body
+            wait = bool(body.get("wait", True))
+            status, payload = bridge.handle_claude_hook(event, wait)
+            self._send(status, payload)
+        elif path == "/permission":
             rid = str(body.get("id") or "")
             decision = str(body.get("decision") or "")
             if not rid:

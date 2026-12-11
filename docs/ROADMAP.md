@@ -1,7 +1,7 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-10**<br>
-Rama activa: **`fix/tls-memory-1.4.0`** (release 1.4.1)<br>
+Rama activa: **`main`** (release 1.4.1 pendiente de tag)<br>
 Version estable: **1.4.1** (pendiente de tag)<br>
 Version anterior: **v1.4.0**
 
@@ -114,7 +114,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [ ] Cache de historico por rango tambien en la pantalla (la web ya cachea).
 - [ ] Sparklines en la lista de 2-5 monedas.
 - [ ] Cache servidor por moneda/rango para reducir aun mas las peticiones a CoinGecko.
-- [ ] Adaptador Claude Code para el monitor IA con hooks HTTP (`PermissionRequest` y `AskUserQuestion`).
+- [x] Adaptador Claude Code para el monitor IA con hooks HTTP (`PermissionRequest` y `AskUserQuestion`).
 - [ ] Verificacion SHA256 en OTA y, opcionalmente, token de subida.
 - [ ] Revisar estabilidad electrica: hubo reinicios bajo carga intensa por USB. Mitigado en parte: la captura ya no escribe en flash y las subidas avisan de usar 5V/2A.
 
@@ -131,8 +131,9 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Subir version a 1.4.0.
 - [x] Crear tag `v1.4.0`.
 - [x] Corregir fallo TLS de clima/cripto tras usar el monitor IA (1.4.1).
-- [ ] Probar 1.4.1 en placa y crear tag `v1.4.1`.
-- [ ] Integrar los cambios posteriores a 1.4.0 (Claude, spans, dock) sobre 1.4.1.
+- [x] Probar 1.4.1 en placa (clima/cripto + IA).
+- [x] Integrar los cambios posteriores a 1.4.0 (Claude, spans, dock) sobre 1.4.1.
+- [ ] Crear tag `v1.4.1` y publicar.
 
 ## Fuera de alcance
 
@@ -150,4 +151,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.4.0 cerrada con el monitor IA completo (sesiones, permisos, preguntas, fase, tokens, agentes y detalle). Siguiente: adaptador Claude Code, cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.4.0 cerrada con el monitor IA completo (sesiones, permisos, preguntas, fase, tokens, agentes y detalle). Adaptador Claude Code integrado con hooks. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.

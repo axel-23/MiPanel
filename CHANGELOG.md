@@ -8,6 +8,22 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [1.4.1] - 2026-12-10
 
+### Added
+
+- Adaptador Claude Code para el monitor IA con hooks locales: sesiones, permisos, preguntas, detalle, modelo y tokens desde el transcript.
+- Instalador `tools/ai-bridge/install_claude_hooks.py` que mergea los hooks en `~/.claude/settings.json` y deja respaldo.
+- El puente mezcla sesiones de OpenCode y Claude en el mismo `/state`; la UI del panel no cambia.
+- El detalle de IA interpreta Markdown con colores para titulos, enfasis, codigo, enlaces, listas y tablas, usando un `lv_spangroup` para mantener el color inline aunque el texto se envuelva.
+- Los formularios `multiselect` de OpenCode se pueden responder desde el panel enviando un array.
+
+### Changed
+
+- La pestana **IA** pasa al cuarto espacio del dock y **Ajustes** al quinto; el boton **Ver** queda junto a la etiqueta de respuesta.
+- El panel muestra **Conectado** si hay OpenCode o Claude disponibles.
+- Los tokens de la tarea y la velocidad `tok/s` del monitor IA se calculan como en OpenCode, descontando las esperas de herramientas.
+- El detalle abierto se refresca cada 4 s y fuerza una consulta fresca al abrirlo.
+- Se deshabilitan temporalmente los endpoints `/api/ai/test` y `/api/debug`; se quita el boton **Probar** de Ajustes web.
+
 ### Fixed
 
 - Cripto y clima fallaban con `esp-sha: Failed to allocate buf memory` despues de usar el monitor IA; el boton **Actualizar** repetia "Error de red. Reintentando...". El bufer de dibujo LVGL pasa a PSRAM para liberar ~38 KB de RAM interna.
@@ -15,6 +31,16 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - Las peticiones HTTPS de clima y cripto se serializan para no competir por buffers internos/DMA durante el handshake.
 - Las peticiones HTTP del monitor IA cierran la conexion (`setReuse(false)` + `stop`) para no dejar sockets/buffers retenidos.
 - El monitor IA no sondea el puente mientras hay un TLS en curso.
+- Los acentos del detalle ya no salen como cuadros; el puente normaliza el texto a ASCII.
+- La respuesta final muestra el texto real en lugar de `tool.success`.
+- Un formulario `multiselect` ya no deja los botones bloqueados sin error ni detiene la sesion.
+- Los fallos al responder permisos o formularios muestran un aviso en el panel.
+- La respuesta de permisos reintenta con la clave `reply` en versiones nuevas de OpenCode.
+- El detalle de Claude ya no mezcla los nombres de archivo con las etiquetas de color al ajustar lineas; ahora usa un `lv_spangroup` para colorear el texto inline con wrapping.
+- El detalle con spans usa una altura calculada (maximo 2000 px) para evitar un bloqueo de layout de LVGL al abrirlo.
+- El detalle vuelve al inicio al cambiar el texto para que la primera linea no quede cortada bajo la etiqueta de respuesta.
+- Los bloques de codigo ya no muestran el encabezado `CODIGO <lenguaje>` y conservan sus saltos de linea dentro de un solo span.
+
 
 ## [1.4.0] - 2026-12-09
 

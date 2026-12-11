@@ -15,7 +15,7 @@ Version estable: **1.4.1** (Aurora UI + monitor IA). El detalle esta en `CHANGEL
 - **Monitor IA**: sesiones activas de OpenCode, tarea actual, permisos y preguntas desde la pantalla tactil, con badge en el dock.
 - **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
 - **OTA dual app0/app1** con subida de firmware `.bin` desde la web. Sin recovery WiFi: si falla, recuperacion por USB-C.
-- **UI LVGL 8.3** con dock inferior: Clima / Cripto / Imagenes / Ajustes / IA, con tema oscuro/claro persistente.
+- **UI LVGL 8.3** con dock inferior: Clima / Cripto / Imagenes / IA / Ajustes, con tema oscuro/claro persistente.
 - **Panel web Aurora** con navegacion por secciones, tema claro/oscuro y OTA.
 
 ## Capturas
@@ -123,7 +123,7 @@ En el teclado tactil, la tecla con el icono de teclado oculta el teclado (toca l
 
 ## Monitor IA
 
-La quinta pestana del panel muestra las sesiones activas de **OpenCode**, la
+La cuarta pestana del panel muestra las sesiones activas de **OpenCode**, la
 tarea actual, la actividad reciente, los permisos pendientes y las preguntas
 que hace el agente. Usa tarjetas Aurora: pill de estado, chips de sesion con
 punto, tarjeta de tarea y actividad. Los permisos y preguntas se abren en un
@@ -197,19 +197,19 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 | GET | `/api/show?name=...` | abrir imagen en el visor |
 | GET | `/api/close` | cerrar visor |
 | GET | `/api/next` / `/api/prev` | siguiente / anterior imagen |
-| GET | `/api/tab?n=0..4` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 Ajustes, 4 IA); `&r=0..3` fija el rango de la grafica |
+| GET | `/api/tab?n=0..4` | cambiar pagina (0 Clima, 1 Cripto, 2 Imagenes, 3 IA, 4 Ajustes); `&r=0..3` fija el rango de la grafica |
 | GET | `/api/theme?light=0/1` | cambiar el tema de la pantalla (persistente) |
 | GET | `/api/history?id=...&r=0..3` | historico de precio y volumen (64 puntos) para la web |
 | GET | `/api/screenshot` | generar captura en PSRAM (sin escribir flash) |
 | GET | `/api/brightness?v=5..100[&save=1]` | cambiar el brillo; `save=1` lo persiste |
-| GET | `/api/ai/test` | probar la URL/token del puente de IA |
 | GET | `/screenshot.bmp` | descargar la captura actual (se genera al pedirla) |
 | GET | `/api/wifiscreen` | abrir el teclado WiFi en el panel |
-| GET | `/api/debug` | informacion de depuracion |
 | POST | `/api/wifi` | `{"ssid":"...","pass":"..."}` o `{"forget":true}` |
 | GET | `/api/wifi/scan` | inicia el escaneo o devuelve la cache (`?force=1` fuerza uno nuevo) |
 | GET | `/api/wifi/scan/result` | resultado del escaneo (`running:true` mientras busca) |
 | POST | `/api/reboot` | reiniciar |
+
+Los endpoints de prueba `/api/ai/test` y `/api/debug` estan deshabilitados por ahora.
 
 ## Configuracion
 
