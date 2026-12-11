@@ -165,14 +165,15 @@ static void displayBegin() {
 
   lv_init();
 
-  // PSRAM libera ~38 KB de RAM interna para los handshakes TLS de clima/cripto.
+  // El buffer interno evita tearing al volcar a la framebuffer RGB. Si no
+  // cabe, se usa PSRAM como respaldo; el TLS sigue serializado.
   uint32_t drawLines = 40;
   disp_draw_buf = (lv_color_t*)heap_caps_malloc(sizeof(lv_color_t) * SCREEN_W * drawLines,
-                                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                                                 MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   if (!disp_draw_buf) {
     Serial.println("[LVGL] draw buffer PSRAM fallback");
     disp_draw_buf = (lv_color_t*)heap_caps_malloc(sizeof(lv_color_t) * SCREEN_W * drawLines,
-                                                   MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+                                                   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   }
   if (!disp_draw_buf) {
     Serial.println("[LVGL] draw buffer 20-line fallback");
