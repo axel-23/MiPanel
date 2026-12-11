@@ -19,5 +19,8 @@ Notas tecnicas de los bugs corregidos durante el desarrollo. Cada una se anadio 
 | Decimales del clima (`f°`) | `fix/weather-format` | [weather-format.md](weather-format.md) |
 | Monitor IA tras OpenCode 2.5.1 | `feat/ai-monitor` | [ai-monitor-2.5.1.md](ai-monitor-2.5.1.md) |
 | Nombres de archivo rotos en el detalle de Claude | `fix/claude-inline-wrap` | [claude-inline-wrap.md](claude-inline-wrap.md) |
+| Altura y scroll del detalle con spans | `fix/ai-span-layout` / `fix/ai-detail-scroll` | [claude-inline-wrap.md](claude-inline-wrap.md) |
+| Encabezado CODIGO concatenado | `fix/ai-codeblock-span` | [claude-inline-wrap.md](claude-inline-wrap.md) |
+| Limite de spans y saltos entre bloques | `fix/ai-detail-limits` | [claude-inline-wrap.md](claude-inline-wrap.md) |
 
 Las correcciones de codigo ya estan integradas en `main`; estas ramas dejan constancia del diagnostico, la solucion y las pruebas realizadas.
