@@ -22,5 +22,6 @@ Notas tecnicas de los bugs corregidos durante el desarrollo. Cada una se anadio 
 | Altura y scroll del detalle con spans | `fix/ai-span-layout` / `fix/ai-detail-scroll` | [claude-inline-wrap.md](claude-inline-wrap.md) |
 | Encabezado CODIGO concatenado | `fix/ai-codeblock-span` | [claude-inline-wrap.md](claude-inline-wrap.md) |
 | Limite de spans y saltos entre bloques | `fix/ai-detail-limits` | [claude-inline-wrap.md](claude-inline-wrap.md) |
+| Tearing en la pantalla RGB | `fix/display-tearing` | [display-tearing.md](display-tearing.md) |
 
 Las correcciones de codigo ya estan integradas en `main`; estas ramas dejan constancia del diagnostico, la solucion y las pruebas realizadas.

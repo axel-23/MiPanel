@@ -13,6 +13,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - El detalle solo vuelve al inicio si el usuario estaba cerca del principio.
 - Geocode usa un timeout de bloqueo TLS de 5 s para no retener el servidor web hasta 20 s.
 - El historico de cripto se reintenta si el TLS estaba ocupado.
+- El buffer de dibujo LVGL vuelve a RAM interna para evitar tearing en la pantalla RGB; PSRAM se usa solo como respaldo.
 
 ## [1.5.0] - 2026-12-10
 
