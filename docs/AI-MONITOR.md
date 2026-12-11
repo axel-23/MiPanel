@@ -106,6 +106,8 @@ En **Ajustes web > Monitor IA**:
 
 - URL del puente, por ejemplo `http://192.168.0.40:8787`.
 - Token del puente.
+- PIN de acceso a IA: 4-8 digitos. Se pide al abrir la pestana y se puede
+  borrar desde la web.
 - Activar/desactivar el badge.
 - **Abrir en el panel** para saltar a la pestana IA.
 
@@ -115,7 +117,14 @@ se hacen desde el puente con `/health` y `/state`.
 El token se guarda en Preferences, no en `/config.json`, y `/api/config` no lo
 devuelve. Solo se escribe cuando el usuario introduce uno nuevo.
 
+El PIN de IA tambien se guarda en Preferences. `/api/config` solo devuelve
+`aiPinConfigured`; el valor del PIN nunca se expone. Si se olvida, se puede
+borrar desde la web y volver a configurar.
+
 ## Seguridad
+
+- El PIN protege el acceso visual a la pestana IA, pero no cifra la conexion ni
+  sustituye la seguridad de la red local.
 
 - El puente escucha en la LAN con token compartido.
 - No se debe exponer el puerto a Internet.
