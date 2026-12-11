@@ -29,6 +29,10 @@ pintando el parametro `D97706` como texto.
   para que la primera linea no se pegue a la etiqueta **COMANDO/RESPUESTA**.
 - Los bloques de codigo se agrupan en un solo span con sus saltos de linea y
   ya no anteponen el encabezado `CODIGO <lenguaje>`.
+- Los saltos de linea se arrastran al span siguiente para que no se pierdan
+  entre un titulo y un bloque de codigo.
+- El detalle limita a 64 spans y el resto se vuelca como texto plano; el scroll
+  solo vuelve al inicio si el usuario estaba cerca del principio.
 - El color se mantiene tambien en titulos, bloques de codigo y separadores.
 
 ## Pruebas

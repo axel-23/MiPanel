@@ -6,6 +6,14 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Fixed
+
+- El detalle de IA limita los spans a 64 y vuelca el resto como texto plano para no agotar el heap de LVGL.
+- Los saltos de linea entre spans se conservan; un titulo seguido de un bloque de codigo ya no se concatena.
+- El detalle solo vuelve al inicio si el usuario estaba cerca del principio.
+- Geocode usa un timeout de bloqueo TLS de 5 s para no retener el servidor web hasta 20 s.
+- El historico de cripto se reintenta si el TLS estaba ocupado.
+
 ## [1.5.0] - 2026-12-10
 
 ### Added
