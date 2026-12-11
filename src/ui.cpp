@@ -1417,6 +1417,14 @@ static bool aiHex6(const String& text, uint32_t& value) {
 
 static void aiAddDetailSpan(const String& text, uint32_t color) {
   if (!aiDetailText || !text.length()) return;
+  if (lv_spangroup_get_child_cnt(aiDetailText) >= 64) {
+    lv_span_t* last = lv_spangroup_get_child(aiDetailText, -1);
+    if (last) {
+      String merged = String(last->txt ? last->txt : "") + text;
+      lv_span_set_text(last, merged.c_str());
+    }
+    return;
+  }
   lv_span_t* span = lv_spangroup_new_span(aiDetailText);
   if (!span) return;
   lv_span_set_text(span, text.c_str());
@@ -1436,7 +1444,20 @@ static void aiSetDetailRich(const String& text) {
   uint32_t color = C_TEXT;
   bool inColor = false;
   String part;
+  String carry;
   part.reserve(text.length());
+  auto flushPart = [&](uint32_t col, bool keepTrailing) {
+    String merged = carry + part;
+    carry = "";
+    part = "";
+    if (!merged.length()) return;
+    int cut = (int)merged.length();
+    if (keepTrailing) {
+      while (cut > 0 && merged[cut - 1] == '\n') cut--;
+      if (cut < (int)merged.length()) carry = merged.substring(cut);
+    }
+    if (cut > 0) aiAddDetailSpan(merged.substring(0, cut), col);
+  };
   for (size_t i = 0; i < text.length(); i++) {
     char c = text[i];
     if (c == '#') {
@@ -1449,8 +1470,7 @@ static void aiSetDetailRich(const String& text) {
         String hex = text.substring(i + 1, i + 7);
         uint32_t value = 0;
         if (aiHex6(hex, value)) {
-          aiAddDetailSpan(part, color);
-          part = "";
+          flushPart(color, true);
           color = value;
           inColor = true;
           i += 7;
@@ -1458,8 +1478,7 @@ static void aiSetDetailRich(const String& text) {
         }
       }
       if (inColor) {
-        aiAddDetailSpan(part, color);
-        part = "";
+        flushPart(color, true);
         color = C_TEXT;
         inColor = false;
         continue;
@@ -1469,7 +1488,7 @@ static void aiSetDetailRich(const String& text) {
       part += c;
     }
   }
-  aiAddDetailSpan(part, color);
+  flushPart(color, false);
   if (lv_spangroup_get_child_cnt(aiDetailText) == 0) {
     aiAddDetailSpan("Sin detalle reciente.", C_MUTED);
   }
@@ -1481,9 +1500,10 @@ static void aiSetDetailRich(const String& text) {
   int height = 20 + approxLines * 18;
   if (height < 40) height = 40;
   if (height > 2000) height = 2000;
-  lv_obj_set_height(aiDetailText, height);
   lv_obj_t* box = lv_obj_get_parent(aiDetailText);
-  if (box) lv_obj_scroll_to_y(box, 0, LV_ANIM_OFF);
+  int scrollY = box ? lv_obj_get_scroll_y(box) : 0;
+  lv_obj_set_height(aiDetailText, height);
+  if (box && scrollY <= 4) lv_obj_scroll_to_y(box, 0, LV_ANIM_OFF);
 }
 
 static void aiUpdateDetailModal() {
