@@ -55,7 +55,6 @@ MiPanel/
   docs/
     ROADMAP.md            estado, hecho, pendiente y fuera de alcance
     DESIGN.md             sistema visual Aurora y reglas de interaccion
-    OPTIONAL-UI-PARITY.md evaluacion opcional demo vs pantalla
     ARCHITECTURE.md       diseno interno y flujo de datos
     AI-MONITOR.md         monitor IA, puente, push SSE y seguridad
     fixes/                notas tecnicas de cada correccion
