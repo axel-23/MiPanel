@@ -23,5 +23,6 @@ Notas tecnicas de los bugs corregidos durante el desarrollo. Cada una se anadio 
 | Encabezado CODIGO concatenado | `fix/ai-codeblock-span` | [claude-inline-wrap.md](claude-inline-wrap.md) |
 | Limite de spans y saltos entre bloques | `fix/ai-detail-limits` | [claude-inline-wrap.md](claude-inline-wrap.md) |
 | Tearing en la pantalla RGB | `fix/display-tearing` | [display-tearing.md](display-tearing.md) |
+| TLS sin memoria tras devolver el buffer a RAM interna | `fix/lvgl-psram-heap` | [tls-lvgl-psram-heap.md](tls-lvgl-psram-heap.md) |
 
 Las correcciones de codigo ya estan integradas en `main`; estas ramas dejan constancia del diagnostico, la solucion y las pruebas realizadas.
