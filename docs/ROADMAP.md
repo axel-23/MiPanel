@@ -1,6 +1,6 @@
 # Estado y pendientes
 
-Ultima actualizacion: **2026-12-11**<br>
+Ultima actualizacion: **2026-12-12**<br>
 Rama activa: **`main`** (release 1.7.0)<br>
 Version estable: **1.7.0** (tag `v1.7.0`)<br>
 Version anterior: **v1.6.0**
@@ -111,8 +111,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ### Pulido / opcional
 
-- [ ] Paridad visual alta con el demo (iconos, tipografia, arte del clima).
-      Evaluacion y plan en [OPTIONAL-UI-PARITY.md](OPTIONAL-UI-PARITY.md).
+- [ ] Pulido visual opcional: iconos, tipografia y arte del clima.
       No planificado por ahora.
 - [ ] Cache de historico por rango tambien en la pantalla (la web ya cachea).
 - [ ] Sparklines en la lista de 2-5 monedas.
@@ -159,4 +158,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.7.0 cerrada con el push SSE del monitor IA, manteniendo el sondeo como respaldo y sin tocar la UI ni el PIN. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.7.0 cerrada con el push SSE del monitor IA, manteniendo el sondeo como respaldo y sin tocar la UI ni el PIN. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y pulido visual.

@@ -1,9 +1,8 @@
 # Diseno de interfaz · Aurora
 
-Documento vigente del sistema visual y de interaccion.  
-Rescatado de `MiPanel-DesignDemo/DESIGN.md`, el prototipo de aprobacion que se
-mantiene fuera del repositorio del firmware. Las decisiones ya implementadas se
-contrastaron con el codigo real; las propuestas descartadas se marcan al final.
+Documento vigente del sistema visual y de interaccion del panel. Las decisiones
+implementadas se contrastaron con el codigo real; las propuestas descartadas se
+marcan al final.
 
 ## Principios
 
@@ -144,12 +143,6 @@ No conviene llevar:
 | Cache historico | Por moneda/rango con TTL | Web: 2 min; pantalla: ultimo rango |
 | Seguridad OTA | Token + SHA256 | Pendiente; hoy solo tamano/formato |
 | 30D | `interval=daily` si disponible | Implementado |
-
-## Que queda solo en el prototipo
-
-El demo `MiPanel-DesignDemo` conserva la portada, los escenarios simulados,
-datos falsos y la previsualizacion interactiva. No forma parte del firmware ni
-del build de PlatformIO; se mantiene como referencia visual y de aprobacion.
 
 ## Documentos relacionados
 
