@@ -1,9 +1,9 @@
 # Estado y pendientes
 
-Ultima actualizacion: **2026-12-10**<br>
-Rama activa: **`main`** (release 1.6.0)<br>
-Version estable: **1.6.0** (tag `v1.6.0`)<br>
-Version anterior: **v1.5.0**
+Ultima actualizacion: **2026-12-11**<br>
+Rama activa: **`main`** (release 1.7.0)<br>
+Version estable: **1.7.0** (tag `v1.7.0`)<br>
+Version anterior: **v1.6.0**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
 publicados vive en [CHANGELOG.md](../CHANGELOG.md); las decisiones tecnicas,
@@ -21,6 +21,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - OTA dual app0/app1 desde la web.
 - Grafica de cripto en pantalla y web, con 24H / 7D / 30D / 1A y volumen.
 - WiFi con reconexion automatica, espera creciente y reintentos pausados mientras hay un cliente en el AP.
+- Monitor IA casi en vivo con push SSE (`/events`) y respaldo por sondeo; puente 1.3.0.
 
 ## Hecho
 
@@ -35,7 +36,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ### Pantalla 480x480
 
-- [x] Dock inferior: Clima / Cripto / Imagenes / Ajustes.
+- [x] Dock inferior: Clima / Cripto / Imagenes / IA / Ajustes.
 - [x] Clima actual, sensacion, humedad, viento y prevision de 3 dias.
 - [x] Cripto: una moneda con grafica; 2-5 monedas con lista y detalle al tocar.
 - [x] Grafica con linea verde/roja, degradado, referencia inicial, ejes y volumen.
@@ -102,7 +103,8 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Grafica con color correcto y linea punteada del precio inicial.
 - [x] Confirmacion de guardado de cripto en la web.
 - [x] Pantalla WiFi del panel: feedback de conexion con panel de exito, tecla de teclado funcional, tecla de confirmacion para conectar y boton Olvidar red.
-- [x] Monitor IA con UI Aurora (tarjetas, actividad filtrada, modal de aprobacion con riesgo), sesiones activas de OpenCode, permisos, preguntas, badge en el dock y puente Python con token para Windows/Linux.
+- [x] Monitor IA con UI Aurora (tarjetas, actividad filtrada, modal de aprobacion con riesgo), sesiones activas de OpenCode y Claude Code, permisos, preguntas, badge en el dock y puente Python con token para Windows/Linux.
+- [x] Push SSE casi en vivo: `GET /events` en el puente, tarea `aiPush` en la placa, coalescido, refresco cada 4 s, reconexion con backoff y vuelta al sondeo si cae. Latencia medida p95 <150 ms en LAN.
 
 ## Pendiente
 
@@ -137,6 +139,9 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Anadir PIN de IA y corregir memoria TLS/tearing (1.6.0).
 - [x] Probar 1.6.0 en placa (clima/cripto + PIN).
 - [x] Crear tag `v1.6.0` y publicar.
+- [x] Anadir push SSE al monitor IA con respaldo por sondeo (1.7.0).
+- [x] Probar 1.7.0 en placa: latencia, caida/reconexion del puente y soak de 12 min.
+- [x] Crear tag `v1.7.0` y publicar.
 
 ## Fuera de alcance
 
@@ -154,4 +159,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.6.0 cerrada con PIN de IA, monitor completo y la correccion de memoria/TLS sin volver al tearing del panel. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.7.0 cerrada con el push SSE del monitor IA, manteniendo el sondeo como respaldo y sin tocar la UI ni el PIN. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.

@@ -63,3 +63,11 @@
 `bridge.json` y los archivos de prueba del puente no se versionan. La ruta del
 CLI debe revisarse si una futura actualizacion del escritorio vuelve a cambiar
 la carpeta versionada.
+
+## Actualizacion 1.7.0
+
+El monitor ya no depende del sondeo de 2 s para permisos y preguntas: el puente
+publica los cambios por SSE (`/events`) y la placa los recibe en ~100 ms. El
+detalle sigue pidiendose bajo demanda y refrescandose cada 4 s, y el sondeo
+queda como respaldo si el push cae. No cambian los endpoints de respuesta ni el
+formato del detalle.

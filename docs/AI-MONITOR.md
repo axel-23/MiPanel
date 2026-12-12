@@ -94,7 +94,7 @@ Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
 - **Detalle**: boton **Ver** junto a la etiqueta de respuesta que abre una hoja
   con la respuesta completa en una caja scrollable, contexto de la sesion y
   metricas. El texto completo se pide al puente solo al abrir el detalle para no
-  cargar el sondeo.
+  incluir la respuesta completa en el estado que se envia por push.
 - **Tarjeta de actividad**: ultimos 3 hitos filtrados (permisos, preguntas,
   herramientas, comandos, ejecuciones), con color y antiguedad.
 - **Estados vacios/offline**: tarjeta con el motivo y la accion recomendada
@@ -111,8 +111,8 @@ Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
   - Una tarea propia de baja prioridad (`aiPush`) mantiene la conexion
     `GET /events` y actualiza el estado bajo mutex.
   - La UI solo redibuja en el bucle principal cuando cambia la version.
-  - Latencia medida en LAN: **~90 ms p50 / ~110 ms p95** desde que el puente
-    publica el cambio hasta que la placa lo procesa.
+  - Latencia medida en LAN: **~60-90 ms p50 / ~85-125 ms p95** desde que el
+    puente publica el cambio hasta que la placa lo procesa.
   - Si el push se cae, se vuelve automaticamente al sondeo siguiente.
 - Respaldo por sondeo (solo si el push no esta conectado):
   - Pestana IA abierta: cada 2 s.
@@ -150,6 +150,8 @@ borrar desde la web y volver a configurar.
   sustituye la seguridad de la red local.
 
 - El puente escucha en la LAN con token compartido.
+- El push SSE (`GET /events`) usa el mismo token `X-MiPanel-Token` y el mismo
+  puerto; no abre ningun puerto nuevo.
 - No se debe exponer el puerto a Internet.
 - El panel solo usa `http://` en la LAN; no se guardan API keys de OpenAI,
   Gemini o Claude.
@@ -159,8 +161,9 @@ borrar desde la web y volver a configurar.
 ## Coste
 
 El monitor no hace peticiones nuevas al modelo. El unico consumo es el de la
-sesion de OpenCode que ya esta en marcha. Aprobar un permiso o responder una
-pregunta desbloquea el turno, pero no crea una peticion adicional al modelo.
+sesion de OpenCode o Claude que ya esta en marcha. Aprobar un permiso o
+responder una pregunta desbloquea el turno, pero no crea una peticion adicional
+al modelo.
 
 ## Claude Code
 
@@ -199,5 +202,7 @@ sesion, permisos y formularios.
   tokens de la tarea pero no una tasa fiable.
 - La captura de pantalla y el monitor no incluyen el contenido completo de la
   conversacion, solo estado, tarea y solicitudes pendientes.
-- El SSE de OpenCode puede perder eventos durante una desconexion; el puente
-  reconcilia por REST.
+- El SSE de OpenCode (puente ↔ OpenCode) puede perder eventos durante una
+  desconexion; el puente reconcilia por REST.
+- El push del panel tampoco garantiza entrega si la placa esta desconectada: al
+  reconectar recibe el estado completo y, mientras tanto, usa el sondeo.
