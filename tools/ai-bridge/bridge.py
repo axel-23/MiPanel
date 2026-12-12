@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 DEFAULTS = {
     "bind": "0.0.0.0",
@@ -493,6 +493,9 @@ class Bridge:
         self.cfg = config
         self.base_dir = base_dir
         self.lock = threading.RLock()
+        self.state_cond = threading.Condition()
+        self.state_version = 0
+        self.sse_clients = 0
         self.started = now()
         self.updated = now()
         self.opencode_online = False
@@ -520,6 +523,9 @@ class Bridge:
 
     def touch(self) -> None:
         self.updated = now()
+        with self.state_cond:
+            self.state_version += 1
+            self.state_cond.notify_all()
 
     def ensure_session(self, sid: str, title: str | None = None) -> dict:
         if not sid:
@@ -1760,6 +1766,7 @@ class Bridge:
                 "cli": self.cli or "",
                 "sessions": len(self.sessions),
                 "pending": len(self.permissions) + len(self.forms),
+                "sse_clients": self.sse_clients,
                 "updated": self.updated,
                 "error": short(self.last_cli_error, 160),
             }
@@ -1782,6 +1789,7 @@ class Bridge:
                 if isinstance(waiter, threading.Event):
                     waiter.set()
                 self.touch()
+            log(f"Permiso claude {rid} -> {decision}")
             return 200, {"ok": True}
         body = json.dumps({"decision": decision})
         _, err = self.run_cli([
@@ -1960,6 +1968,69 @@ class Handler(BaseHTTPRequestHandler):
     def _bridge(self) -> Bridge:
         return self.server.bridge  # type: ignore[attr-defined]
 
+    def _sse_send(self, event: str, event_id: int, payload: dict) -> None:
+        data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        header = f"event: {event}\nid: {event_id}\ndata: ".encode("utf-8")
+        self.wfile.write(header + data + b"\n\n")
+        self.wfile.flush()
+
+    def _events(self) -> None:
+        bridge = self._bridge()
+        with bridge.lock:
+            if bridge.sse_clients >= 2:
+                too_many = True
+            else:
+                too_many = False
+        if too_many:
+            self._send(503, {"ok": False, "error": "demasiados clientes SSE"})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.flush()
+        with bridge.lock:
+            bridge.sse_clients += 1
+        log(f"SSE panel conectado desde {self.client_address[0]}")
+        last_version = -1
+        last_send = 0.0
+        try:
+            with bridge.lock:
+                version = bridge.state_version
+            self.wfile.write(b"retry: 1000\n\n")
+            self._sse_send("state", version, bridge.state_snapshot())
+            last_version = version
+            last_send = now()
+            while True:
+                with bridge.state_cond:
+                    bridge.state_cond.wait(timeout=2.0)
+                    version = bridge.state_version
+                current = now()
+                if version != last_version:
+                    if current - last_send < 0.12:
+                        time.sleep(0.12)
+                    with bridge.lock:
+                        version = bridge.state_version
+                    self._sse_send("state", version, bridge.state_snapshot())
+                    last_version = version
+                    last_send = now()
+                elif current - last_send >= 4.0:
+                    # Refresco periodico: mantiene edades y contadores al dia y
+                    # detecta conexiones muertas aunque no haya cambios.
+                    self._sse_send("state", version, bridge.state_snapshot())
+                    last_version = version
+                    last_send = now()
+        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+            log(f"SSE panel cortado: {short(str(exc), 80)}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"SSE error: {short(str(exc), 120)}")
+        finally:
+            with bridge.lock:
+                bridge.sse_clients = max(0, bridge.sse_clients - 1)
+            log(f"SSE panel desconectado ({self.client_address[0]})")
+            self.close_connection = True
+
     def _authorized(self) -> bool:
         bridge = self._bridge()
         expected = str(bridge.cfg.get("token") or "")
@@ -1979,6 +2050,8 @@ class Handler(BaseHTTPRequestHandler):
         bridge = self._bridge()
         if path == "/health":
             self._send(200, bridge.health())
+        elif path == "/events":
+            self._events()
         elif path == "/state":
             self._send(200, bridge.state_snapshot())
         elif path == "/pending":

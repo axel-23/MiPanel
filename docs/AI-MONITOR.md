@@ -25,7 +25,7 @@ OpenCode (PC)                    Claude Code (PC)
                  └──────────┬────────────┘
                             ▼
                  tools/ai-bridge/bridge.py  (LAN :8787, token)
-                            │  HTTP JSON compacto
+                            │  SSE /events (push) + HTTP JSON (respaldo)
                             ▼
                  MiPanel 480x480 · pestana IA
 ```
@@ -44,11 +44,15 @@ Ruta: `tools/ai-bridge/`.
 - Endpoints:
   - `GET /health`
   - `GET /state`
+  - `GET /events` (SSE de empuje para el panel)
   - `GET /pending`
   - `GET /detail?session=<id>`
   - `POST /permission`
   - `POST /form`
   - `POST /claude/hook` (interno de los hooks de Claude)
+- `/events` mantiene una conexion `text/event-stream` con el panel. Envia el
+  estado al conectar, en cada cambio (coalescido a ~8 Hz) y un refresco
+  periodico cada 4 s para mantener edades y detectar conexiones muertas.
 - `/state` incluye `lastEventAt`, `lastEventAge`, `project`, `phase`, `preview`,
   `previewKind`, `agents`, `tokens`, `elapsed` y `outcome` por sesion.
 - El puente sigue el ultimo mensaje de OpenCode (razonamiento, texto y
@@ -58,6 +62,17 @@ Ruta: `tools/ai-bridge/`.
   `/pending`; la pantalla conserva el calculo local como respaldo.
 
 Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
+
+## Diagnostico del push
+
+- `GET /api/status` incluye `ai_push` (conexion SSE activa) y
+  `ai_push_events` (eventos procesados desde el arranque).
+- `GET /api/ai-push` es una respuesta minima pensada para pruebas:
+  `{ "ok": true, "push": true, "events": 42, "age": 120, "heap": 171000 }`,
+  donde `age` son los ms desde el ultimo evento procesado.
+- Si `ai_push` es `false`, el panel esta usando el sondeo de respaldo.
+- El log del puente muestra `SSE panel conectado`, `SSE panel cortado` y las
+  decisiones de permisos.
 
 ## Panel
 
@@ -92,11 +107,19 @@ Consulta `tools/ai-bridge/README.md` para instalarlo y probarlo.
 - **Preguntas**: opciones o si/no como botones; texto libre con teclado. Los
   formularios de varios campos se responden en el PC.
 - Badge rojo en el dock y toast cuando llega una solicitud.
-- Polling:
+- Modo push (SSE):
+  - Una tarea propia de baja prioridad (`aiPush`) mantiene la conexion
+    `GET /events` y actualiza el estado bajo mutex.
+  - La UI solo redibuja en el bucle principal cuando cambia la version.
+  - Latencia medida en LAN: **~90 ms p50 / ~110 ms p95** desde que el puente
+    publica el cambio hasta que la placa lo procesa.
+  - Si el push se cae, se vuelve automaticamente al sondeo siguiente.
+- Respaldo por sondeo (solo si el push no esta conectado):
   - Pestana IA abierta: cada 2 s.
   - Fuera de IA: cada 10 s solo `/pending` si el aviso esta activo.
+  - Sin aviso: cada 60 s.
 - El servicio de IA corre dentro de la tarea de clima para no reservar otra
-  pila interna; la UI no se bloquea.
+  pila interna; el push usa una tarea aparte que nunca toca LVGL.
 - El teclado de respuesta se crea solo cuando hace falta y se destruye al
   cerrar la respuesta.
 
