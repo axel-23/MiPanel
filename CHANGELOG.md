@@ -6,6 +6,20 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-11
+
+### Added
+
+- Push SSE casi en vivo entre el puente y el panel: `GET /events` en el puente y una tarea `aiPush` en la placa que mantiene la conexion sin tocar LVGL. Los permisos y preguntas aparecen en ~90 ms (p50) / ~110 ms (p95) en LAN, frente a hasta 2 s con la pestana IA abierta y 10 s en segundo plano.
+- El puente envia el estado al conectar, en cada cambio (coalescido) y un refresco cada 4 s para mantener edades y detectar conexiones muertas; admite hasta 2 clientes SSE.
+- `/api/status` incluye `ai_push` y `ai_push_events`; nuevo `GET /api/ai-push` con una respuesta minima para diagnosticar la conexion y la antiguedad del ultimo evento.
+- El puente registra en el log las conexiones SSE y las decisiones de permisos de Claude.
+
+### Changed
+
+- Con el push conectado, el monitor no sondea `/state` ni `/pending`. Si la conexion cae, vuelve automaticamente al sondeo anterior (2 s / 10 s / 60 s).
+- El puente pasa a la version 1.3.0.
+
 ## [1.6.0] - 2026-12-11
 
 ### Added
