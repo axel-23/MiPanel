@@ -156,6 +156,8 @@ static void handleStatus() {
   doc["heap"] = ESP.getFreeHeap();
   doc["heap_largest"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   doc["psram"] = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  doc["ai_push"] = aiMonitorPushConnected();
+  doc["ai_push_events"] = aiMonitorPushEvents();
   JsonObject w = doc.createNestedObject("wifi");
   w["connected"] = g_wifi.connected;
   w["ip"] = g_wifi.ip;
@@ -750,6 +752,18 @@ static void handleNotFound() {
   server.send(404, "text/plain", "No encontrado");
 }
 
+static void handleAiPush() {
+  char out[160];
+  uint32_t last = aiMonitorPushLastMs();
+  uint32_t age = last ? (uint32_t)(millis() - last) : 0;
+  snprintf(out, sizeof(out),
+           "{\"ok\":true,\"push\":%s,\"events\":%u,\"age\":%u,\"heap\":%u}",
+           aiMonitorPushConnected() ? "true" : "false",
+           (unsigned)aiMonitorPushEvents(), (unsigned)age,
+           (unsigned)ESP.getFreeHeap());
+  server.send(200, "application/json", out);
+}
+
 void webuiBegin() {
   server.on("/", HTTP_GET, handleRoot);
   server.on("/style.css", HTTP_GET, []() {
@@ -764,6 +778,7 @@ void webuiBegin() {
   server.on("/api/config", HTTP_POST, handleConfigPost);
   server.on("/api/geocode", HTTP_GET, handleGeocode);
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/ai-push", HTTP_GET, handleAiPush);
   server.on("/api/history", HTTP_GET, handleHistory);
   server.on("/api/firmware", HTTP_GET, handleFirmwareStatus);
   server.on("/firmware", HTTP_POST, handleFirmwareDone, handleFirmwareUpload);

@@ -97,6 +97,9 @@ bool     aiMonitorActive();
 void     aiMonitorConfigChanged();
 void     aiMonitorForceRefresh();
 uint32_t aiMonitorVersion();
+bool     aiMonitorPushConnected();
+uint32_t aiMonitorPushEvents();
+uint32_t aiMonitorPushLastMs();
 void     aiMonitorCopy(AiState& out);
 
 bool aiMonitorReplyPermission(const String& id, const char* decision);

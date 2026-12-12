@@ -11,6 +11,8 @@ Open-Meteo / CoinGecko
         ▼
  Tasks: weather / crypto  ──► datos bajo mutex ──► UI (LVGL)
         │
+aiPush (SSE) ──► estado IA bajo mutex ──► UI (LVGL)
+        │
 WebServer (puerto 80) ──► config.json / LittleFS / imagenes
         │
 LVGL timer ──► flush parcial ──► framebuffer PSRAM ──► LCD RGB DMA
@@ -77,14 +79,16 @@ formularios por REST y expone un API compacto con token en la LAN. Detecta
 deltas de razonamiento/texto no se envian.
 
 En el panel, `ai_monitor.cpp` mantiene el estado (sesiones, tarea, actividad,
-permiso, formulario), encola las respuestas y las envia al puente. Para no
-consumir otra pila interna, `aiMonitorService()` se llama desde la tarea de
-clima cada 2 s. La pagina IA se construye al abrirla y se destruye al salir; el
-teclado de respuesta se crea solo cuando hace falta. La UI usa tarjetas Aurora:
-pill de estado, chips de sesion con punto, tarjeta de tarea, actividad y
-estados vacios/offline. Permisos y preguntas se resuelven en un modal a pantalla
-completa con el comando, nivel de riesgo y botones grandes. El token del puente
-vive en Preferences y no forma parte de `/config.json`.
+permiso, formulario), encola las respuestas y las envia al puente. La tarea
+`aiPush` mantiene la conexion SSE `/events` y publica el estado bajo mutex; si
+cae, `aiMonitorService()` vuelve al sondeo desde la tarea de clima (2 s con IA
+abierta, 10 s en segundo plano, 60 s sin aviso). La pagina IA se construye al
+abrirla y se destruye al salir; el teclado de respuesta se crea solo cuando hace
+falta. La UI usa tarjetas Aurora: pill de estado, chips de sesion con punto,
+tarjeta de tarea, actividad y estados vacios/offline. Permisos y preguntas se
+resuelven en un modal a pantalla completa con el comando, nivel de riesgo y
+botones grandes. El token del puente vive en Preferences y no forma parte de
+`/config.json`.
 
 El monitor no llama a ningun modelo: solo lee estado y envia decisiones a los
 endpoints de permisos/formularios de OpenCode.
@@ -103,6 +107,7 @@ El parpadeo negro es deliberado y evita el tearing visible.
 ## Tareas y concurrencia
 
 - `weather` y `crypto` corren en FreeRTOS (core 0, prioridad 1) y escriben estructuras protegidas por mutex.
+- `aiPush` (SSE del monitor IA) corre en FreeRTOS (core 0, prioridad 1). Mantiene la conexion, parsea el estado y lo publica bajo mutex; nunca toca LVGL.
 - La UI solo se toca desde el `loop()` principal.
 - El servidor web es sincrono y se atiende desde `loop()`.
 - `config` tiene su propio mutex; las tareas copian la configuracion bajo lock.

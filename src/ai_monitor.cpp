@@ -6,6 +6,7 @@
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 
 #include "app_config.h"
 #include "wifi_manager.h"
@@ -41,6 +42,15 @@ static String s_detailKind;
 static String s_detailText;
 static bool   s_detailReady = false;
 static bool   s_detailLoading = false;
+
+// Push SSE: una sola conexion persistente para permisos, preguntas y estado.
+static SemaphoreHandle_t s_pushCfgMutex = nullptr;
+static String s_pushUrl;
+static String s_pushToken;
+static volatile bool s_pushConnected = false;
+static volatile bool s_pushReconnect = true;
+static volatile uint32_t s_pushEvents = 0;
+static volatile uint32_t s_pushLastAt = 0;
 
 static void bumpLocked() {
   s_version++;
@@ -348,6 +358,185 @@ static void fetchDetail() {
   xSemaphoreGive(s_mutex);
 }
 
+static bool parseBridgeUrl(const String& url, String& host, uint16_t& port) {
+  if (!url.startsWith("http://")) return false;
+  String rest = url.substring(7);
+  int slash = rest.indexOf('/');
+  if (slash >= 0) rest = rest.substring(0, slash);
+  int colon = rest.lastIndexOf(':');
+  if (colon > 0) {
+    host = rest.substring(0, colon);
+    port = (uint16_t)rest.substring(colon + 1).toInt();
+  } else {
+    host = rest;
+    port = 80;
+  }
+  return host.length() > 0 && port > 0;
+}
+
+#define AI_PUSH_BUF_SIZE  8192
+#define AI_PUSH_MIN_HEAP  50000UL
+#define AI_PUSH_BACKOFF_MIN 1500UL
+#define AI_PUSH_BACKOFF_MAX 10000UL
+
+static void processPushState(const char* data, size_t len) {
+  static DynamicJsonDocument doc(AI_PUSH_BUF_SIZE);
+  doc.clear();
+  if (deserializeJson(doc, data, len)) return;
+  xSemaphoreTake(s_mutex, portMAX_DELAY);
+  fillState(doc, s_state);
+  bumpLocked();
+  xSemaphoreGive(s_mutex);
+  s_pushLastAt = millis();
+  s_pushEvents++;
+  s_pushConnected = true;
+}
+
+static void aiPushTask(void*) {
+  char* lineBuf = (char*)heap_caps_malloc(AI_PUSH_BUF_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  char* dataBuf = (char*)heap_caps_malloc(AI_PUSH_BUF_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!lineBuf) lineBuf = (char*)heap_caps_malloc(AI_PUSH_BUF_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!dataBuf) dataBuf = (char*)heap_caps_malloc(AI_PUSH_BUF_SIZE, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!lineBuf || !dataBuf) {
+    Serial.println("[IA] SSE sin buffer");
+    if (lineBuf) free(lineBuf);
+    if (dataBuf) free(dataBuf);
+    vTaskDelete(nullptr);
+    return;
+  }
+
+  String currentUrl;
+  String currentToken;
+  uint32_t backoff = AI_PUSH_BACKOFF_MIN;
+  for (;;) {
+    String url;
+    String token;
+    bool reconnect = false;
+    if (s_pushCfgMutex) {
+      xSemaphoreTake(s_pushCfgMutex, portMAX_DELAY);
+      url = s_pushUrl;
+      token = s_pushToken;
+      reconnect = s_pushReconnect;
+      s_pushReconnect = false;
+      xSemaphoreGive(s_pushCfgMutex);
+    }
+    if (reconnect) {
+      s_pushConnected = false;
+      currentUrl = "";
+      currentToken = "";
+    }
+    if (!url.length() || !token.length() || !g_wifi.connected) {
+      s_pushConnected = false;
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
+    if (url != currentUrl || token != currentToken) {
+      currentUrl = url;
+      currentToken = token;
+      s_pushConnected = false;
+    }
+    // Dejar margen a los TLS de clima/cripto: el push no debe competir por
+    // RAM interna cuando queda poca.
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < AI_PUSH_MIN_HEAP) {
+      s_pushConnected = false;
+      vTaskDelay(pdMS_TO_TICKS(10000));
+      continue;
+    }
+
+    String host;
+    uint16_t port = 0;
+    if (!parseBridgeUrl(url, host, port)) {
+      vTaskDelay(pdMS_TO_TICKS(2000));
+      continue;
+    }
+
+    WiFiClient client;
+    client.setTimeout(1);
+    if (!client.connect(host.c_str(), port)) {
+      s_pushConnected = false;
+      vTaskDelay(pdMS_TO_TICKS(backoff));
+      backoff = (backoff * 2 > AI_PUSH_BACKOFF_MAX) ? AI_PUSH_BACKOFF_MAX : backoff * 2;
+      continue;
+    }
+    client.setNoDelay(true);
+    client.print("GET /events HTTP/1.0\r\nHost: ");
+    client.print(host);
+    client.print(":");
+    client.print(port);
+    client.print("\r\nX-MiPanel-Token: ");
+    client.print(token);
+    client.print("\r\nAccept: text/event-stream\r\nConnection: close\r\n\r\n");
+    s_pushLastAt = millis();
+    Serial.printf("[IA] SSE conectado (heap=%u)\n",
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+
+    size_t lineLen = 0;
+    size_t dataLen = 0;
+    bool haveData = false;
+    bool gotState = false;
+    String eventName;
+    uint32_t lastLine = millis();
+
+    while (true) {
+      bool got = false;
+      while (client.available()) {
+        int c = client.read();
+        if (c < 0) break;
+        got = true;
+        lastLine = millis();
+        if (c == '\n') {
+          if (lineLen && lineBuf[lineLen - 1] == '\r') lineLen--;
+          lineBuf[lineLen] = 0;
+          if (lineLen == 0) {
+            if (haveData) {
+              if (!eventName.length() || eventName == "state") {
+                processPushState(dataBuf, dataLen);
+                gotState = true;
+              }
+              haveData = false;
+              dataLen = 0;
+              eventName = "";
+            }
+          } else if (!strncmp(lineBuf, "event:", 6)) {
+            const char* p = lineBuf + 6;
+            while (*p == ' ') p++;
+            eventName = p;
+          } else if (!strncmp(lineBuf, "data:", 5)) {
+            const char* p = lineBuf + 5;
+            while (*p == ' ') p++;
+            size_t add = strlen(p);
+            if (dataLen + add + 1 < AI_PUSH_BUF_SIZE) {
+              if (dataLen) dataBuf[dataLen++] = '\n';
+              memcpy(dataBuf + dataLen, p, add);
+              dataLen += add;
+              dataBuf[dataLen] = 0;
+              haveData = true;
+            } else {
+              haveData = false;
+              dataLen = 0;
+            }
+          }
+          lineLen = 0;
+        } else if (lineLen < AI_PUSH_BUF_SIZE - 1) {
+          lineBuf[lineLen++] = (char)c;
+        }
+      }
+
+      if (s_pushReconnect) break;
+      if (!client.connected() && !client.available()) break;
+      if (millis() - lastLine > 30000UL) break;
+      if (!got) vTaskDelay(pdMS_TO_TICKS(20));
+    }
+
+    client.stop();
+    s_pushConnected = false;
+    if (gotState) backoff = AI_PUSH_BACKOFF_MIN;
+    Serial.println("[IA] SSE desconectado");
+    vTaskDelay(pdMS_TO_TICKS(backoff));
+    backoff = (backoff * 2 > AI_PUSH_BACKOFF_MAX) ? AI_PUSH_BACKOFF_MAX : backoff * 2;
+  }
+}
+
 static void processAction(const AiAction& action) {
   if (!s_url.length() || !s_token.length()) return;
 
@@ -416,14 +605,22 @@ void aiMonitorService() {
     s_detailLoading = false;
     bumpLocked();
     xSemaphoreGive(s_mutex);
+    if (s_pushCfgMutex) {
+      xSemaphoreTake(s_pushCfgMutex, portMAX_DELAY);
+      s_pushUrl = s_url;
+      s_pushToken = s_token;
+      s_pushReconnect = true;
+      s_pushConnected = false;
+      xSemaphoreGive(s_pushCfgMutex);
+    }
   }
 
   bool active = s_active;
   uint32_t interval = active ? AI_ACTIVE_POLL_MS : (s_notify ? AI_BADGE_POLL_MS : AI_IDLE_POLL_MS);
   uint32_t now = millis();
 
-  // No competir por buffers WiFi internos con un handshake TLS en curso.
-  if (!tlsActive() && (s_force || (now - s_lastPoll) >= interval)) {
+  // Con SSE activo no sondea; el boton Act. fuerza una consulta puntual.
+  if (!tlsActive() && (s_force || (!s_pushConnected && (now - s_lastPoll) >= interval))) {
     s_force = false;
     s_lastPoll = now;
     if (!s_url.length() || !s_token.length()) {
@@ -450,6 +647,7 @@ void aiMonitorService() {
 void aiMonitorBegin() {
   if (!s_mutex) s_mutex = xSemaphoreCreateMutex();
   if (!s_queue) s_queue = xQueueCreate(4, sizeof(AiAction));
+  if (!s_pushCfgMutex) s_pushCfgMutex = xSemaphoreCreateMutex();
   s_state = AiState();
   s_state.configured = false;
   s_state.online = false;
@@ -462,6 +660,12 @@ void aiMonitorBegin() {
   s_detailText = "";
   s_detailReady = false;
   s_detailLoading = false;
+  s_pushUrl = "";
+  s_pushToken = "";
+  s_pushConnected = false;
+  s_pushReconnect = true;
+  s_pushEvents = 0;
+  xTaskCreatePinnedToCore(aiPushTask, "aiPush", 8192, nullptr, 1, nullptr, 0);
 }
 
 void aiMonitorSetActive(bool active) {
@@ -475,6 +679,8 @@ bool aiMonitorActive() { return s_active; }
 void aiMonitorConfigChanged() {
   s_configDirty = true;
   s_lastPoll = 0;
+  s_pushReconnect = true;
+  s_pushConnected = false;
 }
 
 void aiMonitorForceRefresh() {
@@ -489,6 +695,10 @@ uint32_t aiMonitorVersion() {
   xSemaphoreGive(s_mutex);
   return v;
 }
+
+bool aiMonitorPushConnected() { return s_pushConnected; }
+uint32_t aiMonitorPushEvents() { return s_pushEvents; }
+uint32_t aiMonitorPushLastMs() { return s_pushLastAt; }
 
 void aiMonitorCopy(AiState& out) {
   if (!s_mutex) return;
