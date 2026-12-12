@@ -32,3 +32,4 @@ tools/ai-bridge/bridge.err
 tools/ai-bridge/test/.mock_state.json
 tools/ai-bridge/__pycache__/
 tools/ai-bridge/test/__pycache__/
+__pycache__/
