@@ -230,9 +230,10 @@ Los endpoints de prueba `/api/ai/test` y `/api/debug` estan deshabilitados por a
 
 Valores por defecto en `include/config.h`:
 
-- Ciudad: Madrid (lat 40.4165, lon -3.70256).
+- Ciudad: San Salvador (lat 13.6893, lon -89.1871, UTC-6, `America/El_Salvador`).
 - Monedas: `bitcoin,ethereum,solana`, divisa `eur`.
 - Clima cada 10 min, cripto cada 120 s, imagenes cada 10 s y pantallas cada 30 s.
+- IA: push SSE permanente; respaldo por sondeo 2 s / 10 s / 60 s.
 
 La configuracion real se guarda en `/config.json` y se edita desde la web.
 
