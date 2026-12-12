@@ -75,9 +75,9 @@ overlay. Al subir imagenes la luz se apaga y se restaura el brillo configurado.
 `tools/ai-bridge/bridge.py` corre en el PC y habla con OpenCode mediante
 `opencode-cli`: abre el SSE de `/api/event`, reconcilia sesiones/permisos/
 formularios por REST y expone un API compacto con token en la LAN. Detecta
-`opencode`/`opencode-cli` en Windows y Linux y arranca con `run.bat` o
-`run.sh`. Mantiene una lista corta de hitos para la tarjeta de actividad; los
-deltas de razonamiento/texto no se envian.
+`opencode`/`opencode-cli` en Windows y Linux y arranca con `run_bridge.py`, un
+unico lanzador multiplataforma desde la raiz. Mantiene una lista corta de hitos
+para la tarjeta de actividad; los deltas de razonamiento/texto no se envian.
 
 Tambien acepta sesiones de **Claude Code** por hooks locales
 (`claude_hook.py` -> `POST /claude/hook`): permisos y preguntas esperan la

@@ -2,7 +2,7 @@
 
 Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima, criptomonedas y galeria de imagenes.
 
-Version estable: **1.7.0** (Aurora UI + monitor IA en tiempo real + Claude + PIN). El detalle esta en `CHANGELOG.md`.
+Version estable: **1.7.1** (Aurora UI + monitor IA en tiempo real + Claude + PIN). El detalle esta en `CHANGELOG.md`.
 
 > Estado actual y pendientes: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -46,6 +46,7 @@ Version estable: **1.7.0** (Aurora UI + monitor IA en tiempo real + Claude + PIN
 MiPanel/
   platformio.ini          configuracion PlatformIO
   partitions.csv          OTA dual 3 MB + 3 MB + LittleFS ~10 MB
+  run_bridge.py           lanzador del puente IA (Windows/Linux/macOS)
   include/                cabeceras del proyecto + lv_conf.h
   src/                    main.cpp y modulos .cpp
   src/webui_html.h        estructura HTML del panel web
@@ -143,9 +144,11 @@ pestana IA cerrada (badge). Si el push cae, vuelve solo al sondeo de respaldo:
 `GET /api/ai-push` devuelve el estado del push y `ai_push` / `ai_push_events`
 aparecen en `/api/status`.
 
-1. En el PC, arranca el puente: `tools/ai-bridge/run.bat` en Windows o
-   `tools/ai-bridge/run.sh` en Linux (copia `bridge.json.example` a
-   `bridge.json` y pon un token largo).
+1. En el PC, desde la raiz del repositorio, arranca el puente con
+   `python run_bridge.py` (Windows) o `python3 run_bridge.py` (Linux/macOS).
+   El lanzador detecta el sistema y `opencode`/`opencode-cli`, y crea
+   `tools/ai-bridge/bridge.json` si no existe. Edita el token y vuelve a
+   arrancarlo.
 2. En **Ajustes web > Monitor IA**, pon la URL del PC
    (`http://IP_DEL_PC:8787`) y el token del puente. Opcionalmente define un
    **PIN de 4-8 digitos** para pedirlo al abrir la pestana IA.

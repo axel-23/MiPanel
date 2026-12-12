@@ -37,7 +37,8 @@ El panel no guarda credenciales de OpenCode ni de Claude. El puente usa
 
 Ruta: `tools/ai-bridge/`.
 
-- Arranque manual con `run.bat` en Windows o `./run.sh` en Linux.
+- Arranque con `python run_bridge.py` desde la raiz del repositorio
+  (Windows/Linux/macOS); detecta el sistema y `opencode`/`opencode-cli`.
 - Configuracion en `bridge.json` (ignorado por Git).
 - SSE de OpenCode con reconexion automatica.
 - Reconciliacion REST de sesiones, permisos y formularios.

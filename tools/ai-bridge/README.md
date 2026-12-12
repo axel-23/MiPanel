@@ -33,19 +33,17 @@ Puente local entre **OpenCode** y la pestana **IA** del MiPanel.
 
 ## Arranque
 
-### Windows
-
-```bat
-run.bat
-```
-
-### Linux
+Desde la raiz del repositorio `MiPanel`:
 
 ```bash
-cd tools/ai-bridge
-chmod +x run.sh
-./run.sh
+python run_bridge.py       # Windows
+python3 run_bridge.py      # Linux / macOS
 ```
+
+El lanzador detecta el sistema operativo, localiza `tools/ai-bridge/bridge.py`
+y reutiliza la deteccion de `opencode`/`opencode-cli` del puente. Si falta
+`bridge.json`, lo crea desde `bridge.json.example` y abre el editor para que
+pongas el token.
 
 Si no encuentra OpenCode, comprueba la ruta real con `which opencode` o
 `which opencode-cli` y ponla en `opencode_cli`.
