@@ -1344,7 +1344,8 @@ static void aiEnsureKeyboard() {
   if (aiKb || !aiKbModal) return;
   aiKb = lv_keyboard_create(aiKbModal);
   lv_obj_set_size(aiKb, 480, 180);
-  lv_obj_set_pos(aiKb, 0, 190);
+  // lv_keyboard nace alineado abajo; set_pos suma el offset y lo saca del modal.
+  lv_obj_align(aiKb, LV_ALIGN_TOP_LEFT, 0, 190);
   lv_keyboard_set_textarea(aiKb, aiKbText);
   lv_obj_set_style_bg_color(aiKb, lv_color_hex(C_PANEL), 0);
   lv_obj_set_style_bg_opa(aiKb, LV_OPA_COVER, 0);
@@ -1367,10 +1368,14 @@ static void aiShowKeyboard(const AiFormField& field) {
   if (field.description.length()) title += String("\n") + field.description;
   aiSetLabel(aiKbTitle, title, C_TEXT);
   lv_textarea_set_text(aiKbText, "");
-  lv_keyboard_set_textarea(aiKb, aiKbText);
-  s_aiKbRemove = false;
   lv_obj_clear_flag(aiKbModal, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(aiKbModal);
+  lv_keyboard_set_textarea(aiKb, aiKbText);
+  lv_obj_add_state(aiKbText, LV_STATE_FOCUSED);
+  lv_obj_add_state(aiKb, LV_STATE_FOCUSED);
+  lv_obj_move_foreground(aiKb);
+  lv_obj_invalidate(aiKb);
+  s_aiKbRemove = false;
 }
 
 static void cbAiRefresh(lv_event_t*) {
