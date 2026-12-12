@@ -6,6 +6,16 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-12
+
+### Fixed
+
+- El teclado de respuesta libre de las preguntas IA no aparecia: LVGL crea el teclado alineado abajo y el offset de 190 px lo dejaba en `y=390` dentro de un modal de 380 px. Ahora se alinea explicitamente arriba y se enfoca/invalida al mostrarlo.
+
+### Changed
+
+- Un unico lanzador `run_bridge.py` en la raiz sustituye a `run.bat`/`run.sh`: detecta Windows/Linux/macOS, localiza `bridge.py`, crea `bridge.json` si falta y reutiliza la deteccion de `opencode`/`opencode-cli` del puente.
+
 ## [1.7.0] - 2026-12-11
 
 ### Added
