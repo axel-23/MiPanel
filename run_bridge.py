@@ -13,6 +13,7 @@ import os
 import platform
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -36,6 +37,29 @@ def open_editor(path: Path) -> None:
             subprocess.run([*shlex.split(editor), str(path)], check=False)
     except Exception as exc:  # noqa: BLE001
         print(f"No se pudo abrir el editor: {exc}")
+
+
+def configured_net() -> tuple[str, int]:
+    """Devuelve host/puerto locales para comprobar si el puente ya corre."""
+    host = "127.0.0.1"
+    port = 8787
+    try:
+        raw = json.loads(CONFIG.read_text(encoding="utf-8-sig"))
+        port = int(raw.get("port") or 8787)
+        bind = str(raw.get("bind") or "0.0.0.0")
+        if bind not in ("", "0.0.0.0", "::"):
+            host = bind
+    except Exception:
+        pass
+    return host, port
+
+
+def port_in_use(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=0.6):
+            return True
+    except OSError:
+        return False
 
 
 def detect_cli() -> str | None:
@@ -78,6 +102,12 @@ def main() -> int:
         print("Edita el token y vuelve a ejecutar este script.")
         open_editor(CONFIG)
         return 1
+
+    host, port = configured_net()
+    if port_in_use(host, port):
+        print(f"El puerto {port} ya esta en uso en {host}.")
+        print("Cierra el otro puente (o cambia 'port' en bridge.json) antes de arrancar.")
+        return 3
 
     cli = detect_cli()
     print(f"  Puente:   {BRIDGE}")
