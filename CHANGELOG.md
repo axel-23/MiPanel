@@ -6,18 +6,21 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-11
+
 ### Added
 
 - PIN de acceso a la pestana IA (4-8 digitos), configurable desde Ajustes web y guardado en Preferences; se pide al entrar y no se devuelve en `/api/config`.
 
 ### Fixed
 
+- Cripto y clima volvian a fallar con `esp-sha` tras el cambio que devolvio el bufer de dibujo a RAM interna. El bufer de dibujo se mantiene interno para evitar tearing y el heap de objetos de LVGL pasa a PSRAM, liberando RAM interna para TLS.
+- Cripto con una sola moneda vuelve a actualizar al guardar; antes quedaba "Guardado, pero CoinGecko no responde" por el fallo de memoria.
 - El detalle de IA limita los spans a 64 y vuelca el resto como texto plano para no agotar el heap de LVGL.
 - Los saltos de linea entre spans se conservan; un titulo seguido de un bloque de codigo ya no se concatena.
 - El detalle solo vuelve al inicio si el usuario estaba cerca del principio.
 - Geocode usa un timeout de bloqueo TLS de 5 s para no retener el servidor web hasta 20 s.
 - El historico de cripto se reintenta si el TLS estaba ocupado.
-- El buffer de dibujo LVGL vuelve a RAM interna para evitar tearing en la pantalla RGB; PSRAM se usa solo como respaldo.
 
 ## [1.5.0] - 2026-12-10
 
