@@ -2,7 +2,7 @@
 
 Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima, criptomonedas y galeria de imagenes.
 
-Version estable: **1.5.0** (Aurora UI + monitor IA + Claude). El detalle esta en `CHANGELOG.md`.
+Version estable: **1.6.0** (Aurora UI + monitor IA + Claude + PIN). El detalle esta en `CHANGELOG.md`.
 
 > Estado actual y pendientes: [docs/ROADMAP.md](docs/ROADMAP.md).
 

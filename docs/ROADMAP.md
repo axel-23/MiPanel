@@ -1,9 +1,9 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-10**<br>
-Rama activa: **`main`** (release 1.5.0)<br>
-Version estable: **1.5.0** (tag `v1.5.0`)<br>
-Version anterior: **v1.4.0**
+Rama activa: **`main`** (release 1.6.0)<br>
+Version estable: **1.6.0** (tag `v1.6.0`)<br>
+Version anterior: **v1.5.0**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
 publicados vive en [CHANGELOG.md](../CHANGELOG.md); las decisiones tecnicas,
@@ -134,6 +134,9 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Integrar los cambios posteriores a 1.4.0 (Claude, spans, dock).
 - [x] Probar 1.5.0 en placa (clima/cripto + IA).
 - [x] Crear tag `v1.5.0` y publicar.
+- [x] Anadir PIN de IA y corregir memoria TLS/tearing (1.6.0).
+- [x] Probar 1.6.0 en placa (clima/cripto + PIN).
+- [x] Crear tag `v1.6.0` y publicar.
 
 ## Fuera de alcance
 
@@ -151,4 +154,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.5.0 cerrada con el monitor IA completo, adaptador Claude Code y la correccion de memoria/TLS de clima y cripto. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
+Release 1.6.0 cerrada con PIN de IA, monitor completo y la correccion de memoria/TLS sin volver al tearing del panel. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y paridad visual con el demo.
