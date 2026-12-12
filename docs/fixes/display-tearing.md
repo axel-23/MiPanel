@@ -31,3 +31,9 @@ mas lento y el panel alcanza a mostrar media actualizacion.
 
 Si en el futuro se quiere volver a liberar RAM interna, la solucion correcta es
 doble framebuffer con intercambio en VSYNC, no mover el buffer de LVGL a PSRAM.
+
+## Actualizacion 1.6.0
+
+El buffer de dibujo sigue en RAM interna. Para recuperar memoria sin volver al
+tearing, el heap de objetos de LVGL se movio a PSRAM. Ver
+[tls-lvgl-psram-heap.md](tls-lvgl-psram-heap.md).
