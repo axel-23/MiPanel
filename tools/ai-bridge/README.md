@@ -77,7 +77,7 @@ Todas las rutas requieren la cabecera `X-MiPanel-Token`.
 
 | Metodo | Ruta | Descripcion |
 |---|---|---|
-| GET | `/health` | Estado del puente y de OpenCode/Claude |
+| GET | `/health` | Estado del puente, de OpenCode/Claude y `sse_clients` |
 | GET | `/state` | Sesiones, fase, preview, tokens, agentes y pendiente |
 | GET | `/events` | SSE de empuje para el panel (`text/event-stream`) |
 | GET | `/pending` | Solo el contador y el primer pendiente (badge) |
@@ -113,6 +113,7 @@ Prueba manual:
 ```bat
 curl -H "X-MiPanel-Token: TU_TOKEN" http://127.0.0.1:8787/health
 curl -H "X-MiPanel-Token: TU_TOKEN" http://127.0.0.1:8787/state
+curl -N -H "X-MiPanel-Token: TU_TOKEN" http://127.0.0.1:8787/events
 ```
 
 ## Prueba sin OpenCode
@@ -186,6 +187,10 @@ proyecto, vuelve a ejecutar el instalador.
 - **401**: el token del panel no coincide con `bridge.json`.
 - **`OpenCode no disponible`**: comprueba que OpenCode esta abierto y que
   `opencode-cli api get /api/info` responde.
-- **SSE desconectado**: el puente reintenta cada 2 s; revisa los logs.
+- **SSE desconectado**: el panel reintenta con espera creciente (1,5-10 s) y
+  mientras tanto usa el sondeo de respaldo; el SSE de OpenCode en el PC se
+  reintenta cada 2 s. Revisa `bridge.log` y `/api/ai-push` en el panel.
+- **El push no llega pero el panel responde**: comprueba `sse_clients` en
+  `/health` del puente y que no haya mas de 2 clientes SSE conectados.
 - **No aparece en el panel**: comprueba que el PC y el panel estan en la misma
   red y que el firewall permite el puerto.

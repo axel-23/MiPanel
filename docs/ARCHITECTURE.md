@@ -23,12 +23,13 @@ GIF RAW ──► canvas PSRAM ──► blit directo VSYNC ──► framebuffe
 
 1. `LittleFS.begin(true)`: monta/crea la particion de imagenes.
 2. `configBegin()`: carga `/config.json` o aplica valores por defecto.
-3. `imagesBegin()`: asegura `/images` y escanea archivos.
-4. `displayBegin()`: ST7701, GT911, LVGL, tema y callback VSYNC.
-5. `wifiBegin()`: AP+STA, credenciales y mDNS.
-6. `weatherBegin()` / `cryptoBegin()`: tareas FreeRTOS de red.
-7. `uiBegin()`: crea pantallas, dock inferior, paginas y visor.
-8. `webuiBegin()`: registra rutas HTTP.
+3. `aiMonitorBegin()`: estado del monitor IA y tarea `aiPush` (SSE).
+4. `imagesBegin()`: asegura `/images` y escanea archivos.
+5. `displayBegin()`: ST7701, GT911, LVGL, tema y callback VSYNC.
+6. `wifiBegin()`: AP+STA, credenciales y mDNS.
+7. `weatherBegin()` / `cryptoBegin()`: tareas FreeRTOS de red.
+8. `uiBegin()`: crea pantallas, dock inferior, paginas y visor.
+9. `webuiBegin()`: registra rutas HTTP.
 
 El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler()`.
 
@@ -36,11 +37,11 @@ El `loop()` ejecuta `uiLoop()`, `wifiLoop()`, `webuiLoop()` y `lv_timer_handler(
 
 - `main.cpp`: inicializacion de hardware, LVGL, brillo por PWM + overlay, captura del framebuffer y blit directo.
 - `ui.*`: pantallas, dock inferior (Clima/Cripto/Imagenes/IA/Ajustes), visor, teclado WiFi, slider de brillo e iconos.
-- `ai_monitor.*`: estado del puente de IA, polling, permisos, formularios y cola de respuestas. El servicio corre dentro de la tarea de clima para no reservar otra pila interna.
+- `ai_monitor.*`: estado del puente de IA, push SSE (tarea `aiPush`), sondeo de respaldo, permisos, formularios y cola de respuestas. El sondeo corre dentro de la tarea de clima para no reservar otra pila interna.
 - `net_weather.*`: Open-Meteo, geocoding y mapeo de codigos WMO.
 - `net_crypto.*`: CoinGecko simple price, historico `market_chart`, volumen y cache.
 - `images.*`: escaneo de LittleFS, JPEG/PNG/GIF, escalado, canvas LVGL y composicion GIF.
-- `webui.*`: servidor HTTP, config, estado, historial, tema, brillo, escaneo WiFi, geocode, upload, delete, show, screenshot, OTA y configuracion/prueba del puente de IA.
+- `webui.*`: servidor HTTP, config, estado, historial, tema, brillo, escaneo WiFi, geocode, upload, delete, show, screenshot, OTA y configuracion/diagnostico del puente de IA (`/api/ai-push`).
 - `webui_html.h` / `webui_css.h` / `webui_js.h`: panel Aurora separado, servido como `/`, `/style.css` y `/app.js`.
 - `wifi_manager.*`: AP+STA, credenciales, escaneo asincrono con cache y reintentos con espera creciente.
 - `app_config.*`: modelo de configuracion y persistencia JSON.
@@ -77,6 +78,10 @@ formularios por REST y expone un API compacto con token en la LAN. Detecta
 `opencode`/`opencode-cli` en Windows y Linux y arranca con `run.bat` o
 `run.sh`. Mantiene una lista corta de hitos para la tarjeta de actividad; los
 deltas de razonamiento/texto no se envian.
+
+Tambien acepta sesiones de **Claude Code** por hooks locales
+(`claude_hook.py` -> `POST /claude/hook`): permisos y preguntas esperan la
+respuesta del panel y, si no llega, Claude vuelve a su dialogo normal.
 
 En el panel, `ai_monitor.cpp` mantiene el estado (sesiones, tarea, actividad,
 permiso, formulario), encola las respuestas y las envia al puente. La tarea
@@ -136,12 +141,14 @@ La app corre desde `app0` o `app1`; `Update` escribe en el slot inactivo. No hay
 - Buffer de frame GIF: pixeles + canvas, variable.
 - Buffer de subida: hasta 6 MB PSRAM.
 - Draw buffer LVGL: 480x40 en SRAM interna.
+- Heap de objetos LVGL en PSRAM (el draw buffer sigue interno para evitar tearing).
+- Push SSE: 2 buferes de 8 KB en PSRAM y una tarea de 8 KB de pila interna.
 - El panel RGB reserva su framebuffer en PSRAM.
 
 ## Limitaciones conocidas
 
 - Un solo framebuffer de LCD; la sincronizacion VSYNC reduce el tearing, no lo elimina al 100% en todos los paneles.
-- Sin OTA.
+- OTA sin verificacion SHA256 ni token de subida.
 - Sin soporte de SD en la app.
 - Web sin autenticacion (red local).
 - UI en ASCII por las fuentes incluidas.

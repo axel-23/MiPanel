@@ -32,3 +32,10 @@
 - Heap interno con IA abierta: ~180 KB.
 - Pantalla y PIN de IA renderizados correctamente; sin tearing visible en la
   captura estatica.
+
+## Actualizacion 1.7.0
+
+El push SSE anade una tarea `aiPush` con 8 KB de pila interna y 16 KB de
+bufferes en PSRAM. En un soak de 12 min con el push activo y TLS de clima y
+cripto: heap interno estable en ~167 KB (minimo ~117 KB durante el handshake),
+mayor bloque libre ~110 KB, sin errores `esp-sha` y sin reinicios.

@@ -2,7 +2,7 @@
 
 Aplicacion para la pantalla IPS de 4" **480x480** (ESP32-S3 4848S040) con clima, criptomonedas y galeria de imagenes.
 
-Version estable: **1.6.0** (Aurora UI + monitor IA + Claude + PIN). El detalle esta en `CHANGELOG.md`.
+Version estable: **1.7.0** (Aurora UI + monitor IA en tiempo real + Claude + PIN). El detalle esta en `CHANGELOG.md`.
 
 > Estado actual y pendientes: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -12,7 +12,7 @@ Version estable: **1.6.0** (Aurora UI + monitor IA + Claude + PIN). El detalle e
 - **Grafica historica en la web**: mismo estilo, con selector de moneda y rango, ejes de precio, referencia inicial, precio actual y volumen.
 - **Galeria** JPG, JPEG, PNG y GIF en LittleFS, con visor a pantalla completa.
 - **WiFi** configurable por teclado tactil y por web.
-- **Monitor IA**: sesiones activas de OpenCode, tarea actual, permisos y preguntas desde la pantalla tactil, con badge en el dock.
+- **Monitor IA**: sesiones activas de OpenCode y Claude Code, tarea actual, permisos y preguntas desde la pantalla tactil, con badge en el dock y actualizacion casi en vivo por SSE (respaldo por sondeo).
 - **Panel web** para WiFi, ciudad, monedas, subida/borrado de imagenes, captura de pantalla y **actualizacion OTA**.
 - **OTA dual app0/app1** con subida de firmware `.bin` desde la web. Sin recovery WiFi: si falla, recuperacion por USB-C.
 - **UI LVGL 8.3** con dock inferior: Clima / Cripto / Imagenes / IA / Ajustes, con tema oscuro/claro persistente.
@@ -57,6 +57,7 @@ MiPanel/
     DESIGN.md             sistema visual Aurora y reglas de interaccion
     OPTIONAL-UI-PARITY.md evaluacion opcional demo vs pantalla
     ARCHITECTURE.md       diseno interno y flujo de datos
+    AI-MONITOR.md         monitor IA, puente, push SSE y seguridad
     fixes/                notas tecnicas de cada correccion
     screenshots/          capturas de la UI
   CONTRIBUTING.md         ramas, commits y flujo de trabajo
@@ -70,8 +71,10 @@ MiPanel/
 |---|---|
 | `src/main.cpp` | Pantalla ST7701, tactil GT911, LVGL, setup/loop |
 | `src/ui.cpp` | Dock, paginas, visor, pantalla WiFi, iconos |
+| `src/ai_monitor.cpp` | Monitor IA: push SSE (`aiPush`), respaldo por sondeo, permisos, formularios y PIN |
 | `src/net_weather.cpp` | Open-Meteo + geocoding |
 | `src/net_crypto.cpp` | CoinGecko |
+| `src/net_tls.cpp` | Serializacion de TLS y guardas de memoria para clima/cripto |
 | `src/images.cpp` | LittleFS, JPEGDEC/PNGdec/AnimatedGIF, canvas LVGL |
 | `src/webui.cpp` | Servidor HTTP, API, OTA y subida de imagenes |
 | `src/webui_html.h` | Estructura HTML del panel Aurora |
@@ -115,6 +118,8 @@ En **Windows** se sigue usando el `COMx` que asigne el sistema. `pio device moni
 3. En la web, seccion **Ajustes > WiFi**, pulsa **Buscar** para ver las redes cercanas, elige una (o escribe el SSID) y su contrasena. Pulsa **Conectar y guardar**.
 4. Tambien puedes usar el **teclado tactil**: dock > Ajustes > Configurar WiFi. La lista de redes se busca sola al abrir la pantalla; el boton **Buscar** la actualiza.
 
+Con la red guardada, la web del panel queda en `http://IP_DEL_PANEL` y, si tu red resuelve mDNS, tambien en `http://mipanel.local`.
+
 La placa mantiene el AP de configuracion y se conecta automaticamente a la red guardada (AP+STA), incluso tras un OTA o si el router tarda en arrancar. Si la conexion falla, reintenta con espera creciente (20 s, 40 s... hasta 5 min) y **pausa los intentos mientras hay un cliente conectado al AP**, para que la web de configuracion no se corte. Al guardar una red, la conexion se intenta de inmediato.
 
 En el teclado tactil, la tecla con el icono de teclado oculta el teclado (toca la contrasena para mostrarlo) y la tecla de confirmacion inicia la conexion. Al conectar se muestra un panel verde con la red, la IP y la senal; la contrasena se limpia y el teclado se oculta. **Olvidar red** borra las credenciales guardadas.
@@ -123,14 +128,21 @@ En el teclado tactil, la tecla con el icono de teclado oculta el teclado (toca l
 
 ## Monitor IA
 
-La cuarta pestana del panel muestra las sesiones activas de **OpenCode**, la
-tarea actual, la actividad reciente, los permisos pendientes y las preguntas
-que hace el agente. Usa tarjetas Aurora: pill de estado, chips de sesion con
-punto, tarjeta de tarea y actividad. Los permisos y preguntas se abren en un
-modal a pantalla completa con el comando, nivel de riesgo y botones grandes
-**Permitir / Siempre / Denegar**; las preguntas admiten opciones, si/no o texto
-libre. El monitor **no llama a ningun modelo** ni consume tokens/creditos por si
-mismo.
+La cuarta pestana del panel muestra las sesiones activas de **OpenCode** y
+**Claude Code**, la tarea actual, la actividad reciente, los permisos pendientes
+y las preguntas que hace el agente. Usa tarjetas Aurora: pill de estado, chips
+de sesion con punto, tarjeta de tarea y actividad. Los permisos y preguntas se
+abren en un modal a pantalla completa con el comando, nivel de riesgo y botones
+grandes **Permitir / Siempre / Denegar**; las preguntas admiten opciones, si/no
+o texto libre. El monitor **no llama a ningun modelo** ni consume
+tokens/creditos por si mismo.
+
+El panel mantiene una conexion **SSE** con el puente (`GET /events`): los
+cambios, permisos y preguntas llegan en ~100 ms en la LAN, tambien con la
+pestana IA cerrada (badge). Si el push cae, vuelve solo al sondeo de respaldo:
+2 s con IA abierta, 10 s en segundo plano y 60 s sin aviso. Para diagnosticarlo,
+`GET /api/ai-push` devuelve el estado del push y `ai_push` / `ai_push_events`
+aparecen en `/api/status`.
 
 1. En el PC, arranca el puente: `tools/ai-bridge/run.bat` en Windows o
    `tools/ai-bridge/run.sh` en Linux (copia `bridge.json.example` a
@@ -187,7 +199,8 @@ La web no tiene autenticacion: usala solo en tu red local y no expongas el puert
 
 | Metodo | Ruta | Descripcion |
 |---|---|---|
-| GET | `/api/status` | estado, clima y cripto actuales |
+| GET | `/api/status` | estado, clima, cripto y monitor IA (`ai_push`, `ai_push_events`) |
+| GET | `/api/ai-push` | diagnostico del push SSE: conectado, eventos procesados y antiguedad |
 | GET | `/api/firmware` | version, particion activa, slot OTA y tamano |
 | POST | `/firmware` | subir firmware `.bin` (multipart, campo `firmware`) |
 | GET/POST | `/api/config` | leer/guardar configuracion |
@@ -236,8 +249,7 @@ La configuracion real se guarda en `/config.json` y se edita desde la web.
 
 ## Git
 
-- `main`: versiones estables.
-- `dev`: integracion.
+- `main`: versiones estables; solo recibe merges (`--no-ff`), nunca commits directos.
 - `feat/<scope>`, `fix/<scope>`, `docs/<scope>`, `refactor/<scope>`, `chore/<scope>`: cambios.
 - Commits con **Conventional Commits**.
 - Detalles en [CONTRIBUTING.md](CONTRIBUTING.md) y [CHANGELOG.md](CHANGELOG.md).
