@@ -105,6 +105,7 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Pantalla WiFi del panel: feedback de conexion con panel de exito, tecla de teclado funcional, tecla de confirmacion para conectar y boton Olvidar red.
 - [x] Monitor IA con UI Aurora (tarjetas, actividad filtrada, modal de aprobacion con riesgo), sesiones activas de OpenCode y Claude Code, permisos, preguntas, badge en el dock y puente Python con token para Windows/Linux.
 - [x] Push SSE casi en vivo: `GET /events` en el puente, tarea `aiPush` en la placa, coalescido, refresco cada 4 s, reconexion con backoff y vuelta al sondeo si cae. Latencia medida p95 <150 ms en LAN.
+- [x] Adaptador Claude Code para el monitor IA con hooks HTTP (`PermissionRequest` y `AskUserQuestion`).
 
 ## Pendiente
 
@@ -116,7 +117,6 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [ ] Cache de historico por rango tambien en la pantalla (la web ya cachea).
 - [ ] Sparklines en la lista de 2-5 monedas.
 - [ ] Cache servidor por moneda/rango para reducir aun mas las peticiones a CoinGecko.
-- [x] Adaptador Claude Code para el monitor IA con hooks HTTP (`PermissionRequest` y `AskUserQuestion`).
 - [ ] Verificacion SHA256 en OTA y, opcionalmente, token de subida.
 - [ ] Revisar estabilidad electrica: hubo reinicios bajo carga intensa por USB. Mitigado en parte: la captura ya no escribe en flash y las subidas avisan de usar 5V/2A.
 
