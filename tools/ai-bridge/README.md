@@ -79,11 +79,34 @@ Todas las rutas requieren la cabecera `X-MiPanel-Token`.
 |---|---|---|
 | GET | `/health` | Estado del puente y de OpenCode/Claude |
 | GET | `/state` | Sesiones, fase, preview, tokens, agentes y pendiente |
+| GET | `/events` | SSE de empuje para el panel (`text/event-stream`) |
 | GET | `/pending` | Solo el contador y el primer pendiente (badge) |
 | GET | `/detail?session=<id>` | Respuesta/pensamiento completo de una sesion |
 | POST | `/permission` | `{ "id": "...", "decision": "once\|always\|reject" }` |
 | POST | `/form` | `{ "id": "...", "answer": { ... } }` |
 | POST | `/claude/hook` | evento interno de los hooks de Claude Code |
+
+### Push SSE (`/events`)
+
+`/events` mantiene una conexion HTTP abierta y envia un evento `state` con el
+mismo JSON que `/state`:
+
+```text
+retry: 1000
+
+event: state
+id: 42
+data: {"ok":true,...}
+
+```
+
+- Envia el estado inicial al conectar y otro en cada cambio.
+- Coalesce los cambios rapidos (maximo ~8 eventos/s).
+- Refresca el estado cada 4 s aunque no haya cambios, para mantener edades y
+  detectar conexiones muertas.
+- Admite hasta 2 clientes SSE; el panel usa uno.
+- El panel lo usa como modo principal y deja `/state` y `/pending` como
+  respaldo cuando la conexion cae.
 
 Prueba manual:
 
