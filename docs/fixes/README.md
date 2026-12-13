@@ -23,6 +23,7 @@ Notas tecnicas de los bugs corregidos durante el desarrollo. Cada una se anadio 
 | Encabezado CODIGO concatenado | `fix/ai-codeblock-span` | [claude-inline-wrap.md](claude-inline-wrap.md) |
 | Limite de spans y saltos entre bloques | `fix/ai-detail-limits` | [claude-inline-wrap.md](claude-inline-wrap.md) |
 | Teclado libre fuera del modal | `fix/ai-keyboard-offset` | [ai-keyboard-offset.md](ai-keyboard-offset.md) |
+| Permiso de OpenCode desaparece y da 404 | `fix/opencode-permission-grace` | [opencode-permission-vanish.md](opencode-permission-vanish.md) |
 | Tearing en la pantalla RGB | `fix/display-tearing` | [display-tearing.md](display-tearing.md) |
 | TLS sin memoria tras devolver el buffer a RAM interna | `fix/lvgl-psram-heap` | [tls-lvgl-psram-heap.md](tls-lvgl-psram-heap.md) |
 
