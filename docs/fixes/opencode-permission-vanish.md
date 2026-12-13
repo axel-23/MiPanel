@@ -24,6 +24,9 @@
 
 ## Pruebas
 
+- Prueba real en la terminal de OpenCode con `read *.env`: tres permisos
+  visibles **28 s, 24 s y 14 s**; dos aprobados (`once`) y uno denegado
+  (`reject`) desde el panel, sin 404.
 - Puente mock: permiso visible durante mas de 12 s y respuesta 200.
 - Permiso Claude: visible a los 15 s y respuesta 200.
 - Prueba de `prune_permissions`: un permiso reciente se conserva, uno antiguo
