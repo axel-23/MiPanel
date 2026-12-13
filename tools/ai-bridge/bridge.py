@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 DEFAULTS = {
     "bind": "0.0.0.0",
@@ -43,6 +43,7 @@ DEFAULTS = {
     "message_idle_refresh_ms": 20000,
     "http_timeout_ms": 8000,
     "claude_wait_ms": 90000,
+    "permission_grace_ms": 300000,
     "max_sessions": 5,
     "max_text": 160,
 }
@@ -1194,6 +1195,7 @@ class Bridge:
             "id": rid,
             "sessionID": sid,
             "created": (existing or {}).get("created") or now(),
+            "seen": now(),
             "action": short(first(data, "action") or "permiso", 80),
             "resources": [short(x, 160) for x in (first(data, "resources") or []) if x is not None],
             "message": short(first(data, "message") or "", 200),
@@ -1209,6 +1211,23 @@ class Bridge:
                 del self.permissions[rid]
                 self.touch()
                 return
+
+    def prune_permissions(self, seen: set[str], current: float) -> None:
+        """No borrar un permiso por un unico sondeo REST vacio.
+
+        El SSE de OpenCode puede anunciar un permiso que la consulta REST no
+        lista todavia. Se conserva hasta que pase la ventana de gracia o llegue
+        un evento permission.replied.
+        """
+        grace = max(30.0, float(self.cfg.get("permission_grace_ms") or 300000) / 1000.0)
+        for rid, item in list(self.permissions.items()):
+            if item.get("source") == "claude" or rid in seen:
+                continue
+            last = float(item.get("seen") or item.get("created") or 0)
+            if current - last > grace:
+                del self.permissions[rid]
+                log(f"Permiso OpenCode {rid} caducado")
+                self.touch()
 
     def add_form(self, data: dict) -> None:
         fid = first(data, "id", "formID", "formId")
@@ -1273,10 +1292,12 @@ class Bridge:
                 return
             if etype == "permission.asked":
                 self.add_permission(data)
+                log(f"Permiso OpenCode {data.get('id') or '?'} ({data.get('action') or ''})")
                 self.set_event(f"Permiso: {data.get('action') or ''}")
                 return
             if etype == "permission.replied":
                 self.remove_permission(data)
+                log(f"Permiso OpenCode {data.get('id') or '?'} respondido")
                 self.set_event("Permiso respondido")
                 return
             if etype == "form.created":
@@ -1532,9 +1553,7 @@ class Bridge:
                         with self.lock:
                             self.add_permission(item)
             with self.lock:
-                for rid in list(self.permissions.keys()):
-                    if rid not in seen and self.permissions[rid].get("source") != "claude":
-                        del self.permissions[rid]
+                self.prune_permissions(seen, current)
                 self.opencode_online = True
 
         if current - self._forms_at >= self.cfg["forms_refresh_ms"] / 1000.0:
@@ -1816,6 +1835,7 @@ class Bridge:
             self.permissions.pop(rid, None)
             self.last_cli_error = ""
             self.touch()
+        log(f"Permiso OpenCode {rid} -> {decision}")
         return 200, {"ok": True}
 
     def reply_form(self, fid: str, answer):

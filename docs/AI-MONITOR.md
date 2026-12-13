@@ -54,6 +54,9 @@ Ruta: `tools/ai-bridge/`.
 - `/events` mantiene una conexion `text/event-stream` con el panel. Envia el
   estado al conectar, en cada cambio (coalescido a ~8 Hz) y un refresco
   periodico cada 4 s para mantener edades y detectar conexiones muertas.
+- Un permiso de OpenCode no se descarta por un unico sondeo REST vacio: se
+  conserva 5 min o hasta que llegue `permission.replied` o se responda desde el
+  panel.
 - `/state` incluye `lastEventAt`, `lastEventAge`, `project`, `phase`, `preview`,
   `previewKind`, `agents`, `tokens`, `elapsed` y `outcome` por sesion.
 - El puente sigue el ultimo mensaje de OpenCode (razonamiento, texto y

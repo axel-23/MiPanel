@@ -84,6 +84,10 @@ Todas las rutas requieren la cabecera `X-MiPanel-Token`.
 | POST | `/form` | `{ "id": "...", "answer": { ... } }` |
 | POST | `/claude/hook` | evento interno de los hooks de Claude Code |
 
+Los permisos de OpenCode se eliminan al responder desde el panel o con el evento
+`permission.replied`. Si una consulta REST deja de listarlos, se conservan
+`permission_grace_ms` (5 min por defecto) para que el modal no desaparezca.
+
 ### Push SSE (`/events`)
 
 `/events` mantiene una conexion HTTP abierta y envia un evento `state` con el
