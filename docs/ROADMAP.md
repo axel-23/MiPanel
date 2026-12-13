@@ -1,9 +1,9 @@
 # Estado y pendientes
 
 Ultima actualizacion: **2026-12-12**<br>
-Rama activa: **`main`** (release 1.7.1)<br>
-Version estable: **1.7.1** (tag `v1.7.1`)<br>
-Version anterior: **v1.7.0**
+Rama activa: **`main`** (release 1.7.2)<br>
+Version estable: **1.7.2** (tag `v1.7.2`)<br>
+Version anterior: **v1.7.1**
 
 Este documento es la vista rapida del proyecto. El detalle de cambios ya
 publicados vive en [CHANGELOG.md](../CHANGELOG.md); las decisiones tecnicas,
@@ -143,6 +143,8 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 - [x] Crear tag `v1.7.0` y publicar.
 - [x] Corregir el teclado de respuesta libre y unificar el lanzador del puente (1.7.1).
 - [x] Crear tag `v1.7.1` y publicar.
+- [x] Corregir los permisos de OpenCode que desaparecian y daban 404 al responder (1.7.2).
+- [x] Crear tag `v1.7.2` y publicar.
 
 ## Fuera de alcance
 
@@ -160,4 +162,4 @@ La fase 2 (UI Aurora) esta funcional y flasheada en la placa:
 
 ## Siguiente paso recomendado
 
-Release 1.7.1 cerrada con el push SSE del monitor IA, el teclado de respuesta libre corregido y un unico lanzador del puente, manteniendo el sondeo como respaldo. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y pulido visual.
+Release 1.7.2 cerrada con el push SSE del monitor IA, el teclado de respuesta libre corregido, los permisos de OpenCode estables y un unico lanzador del puente. Siguiente: cache por rango, sparklines, SHA256/token OTA, estabilidad electrica y pulido visual.
