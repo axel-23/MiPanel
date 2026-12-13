@@ -191,7 +191,7 @@ proyecto, vuelve a ejecutar el instalador.
   `opencode-cli api get /api/info` responde.
 - **SSE desconectado**: el panel reintenta con espera creciente (1,5-10 s) y
   mientras tanto usa el sondeo de respaldo; el SSE de OpenCode en el PC se
-  reintenta cada 2 s. Revisa `bridge.log` y `/api/ai-push` en el panel.
+  reintenta cada 2 s. Revisa la consola del puente y `/api/ai-push` en el panel.
 - **El push no llega pero el panel responde**: comprueba `sse_clients` en
   `/health` del puente y que no haya mas de 2 clientes SSE conectados.
 - **No aparece en el panel**: comprueba que el PC y el panel estan en la misma
