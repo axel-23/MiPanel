@@ -6,6 +6,16 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-12
+
+### Fixed
+
+- Los permisos de OpenCode desaparecian a los pocos segundos y responder daba 404: el reconciliador borraba el permiso cuando una consulta REST no lo listaba, aunque el SSE si lo hubiera anunciado. Ahora se conserva una ventana de gracia de 5 min y solo se elimina con `permission.replied`, al responder o al caducar.
+
+### Changed
+
+- Puente 1.3.1: registra en el log los permisos de OpenCode creados, respondidos y caducados.
+
 ## [1.7.1] - 2026-12-12
 
 ### Fixed
